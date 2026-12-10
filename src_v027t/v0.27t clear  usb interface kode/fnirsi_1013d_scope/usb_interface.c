@@ -1860,6 +1860,7 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 PCHANNELSETTINGS settings = (ch == 2) ? &scopesettings.channel2 : &scopesettings.channel1;
                 settings->displayvoltperdiv = (uint8)idx;
                 match_volt_per_div_settings(settings);
+                scope_channel_settings(settings, 0);   //show the new setting in the top bar
                 usb_CDC_send_text("#OK,SET\n");
                 usb_CDC_in_ep_callback();
             }
@@ -1875,6 +1876,57 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 fpga_set_channel_coupling(settings);
                 fpga_set_channel_offset(settings);
                 usb_CDC_send_text("#OK,SET\n");
+                usb_CDC_in_ep_callback();
+            }
+            else if (strncmp(rx_buffer, "#SET,PROBE,", 11) == 0)
+            {
+                //#SET,PROBE,ch,index: probe attenuation, index as in the channel menu:
+                //0=0.5x 1=1x 2=10x 3=20x 4=50x 5=100x 6=1000x. Like the menu, this only
+                //changes how voltages are shown and calculated, nothing is sent to the FPGA.
+                const char *p = &rx_buffer[11];
+                uint32 ch  = usb_parse_uint(p);
+                p = usb_skip_to_next_arg(p);
+                uint32 val = usb_parse_uint(p);
+
+                if (ch < 1 || ch > 2 || val > 6 || *p == 0)
+                {
+                    usb_CDC_send_text("#ERR,RANGE\n");
+                }
+                else if (scopesettings.waveviewmode)
+                {
+                    //The menu does not allow it in waveform view mode either
+                    usb_CDC_send_text("#ERR,WAVEVIEW\n");
+                }
+                else
+                {
+                    PCHANNELSETTINGS settings = (ch == 2) ? &scopesettings.channel2 : &scopesettings.channel1;
+                    settings->magnification = (uint8)val;
+                    scope_channel_settings(settings, 0);
+                    usb_CDC_send_text("#OK,SET\n");
+                }
+
+                usb_CDC_in_ep_callback();
+            }
+            else if (strncmp(rx_buffer, "#SET,INV,", 9) == 0)
+            {
+                //#SET,INV,ch,0|1: invert the channel on screen, as the channel menu does
+                const char *p = &rx_buffer[9];
+                uint32 ch  = usb_parse_uint(p);
+                p = usb_skip_to_next_arg(p);
+                uint32 val = usb_parse_uint(p);
+
+                if (ch < 1 || ch > 2 || val > 1 || *p == 0)
+                {
+                    usb_CDC_send_text("#ERR,RANGE\n");
+                }
+                else
+                {
+                    PCHANNELSETTINGS settings = (ch == 2) ? &scopesettings.channel2 : &scopesettings.channel1;
+                    settings->invert = (uint8)val;
+                    scope_channel_settings(settings, 0);
+                    usb_CDC_send_text("#OK,SET\n");
+                }
+
                 usb_CDC_in_ep_callback();
             }
             else if (strncmp(rx_buffer, "#SET,CHEN,", 10) == 0)
@@ -1951,9 +2003,13 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 usb_CDC_send_text(",CH1EN=");     usb_CDC_send_decimal(scopesettings.channel1.enable);
                 usb_CDC_send_text(",CH1COUP=");   usb_CDC_send_decimal(scopesettings.channel1.coupling);
                 usb_CDC_send_text(",CH1VDIV=");   usb_CDC_send_decimal(scopesettings.channel1.displayvoltperdiv);
+                usb_CDC_send_text(",CH1PROBE=");  usb_CDC_send_decimal(scopesettings.channel1.magnification);
+                usb_CDC_send_text(",CH1INV=");    usb_CDC_send_decimal(scopesettings.channel1.invert);
                 usb_CDC_send_text(",CH2EN=");     usb_CDC_send_decimal(scopesettings.channel2.enable);
                 usb_CDC_send_text(",CH2COUP=");   usb_CDC_send_decimal(scopesettings.channel2.coupling);
                 usb_CDC_send_text(",CH2VDIV=");   usb_CDC_send_decimal(scopesettings.channel2.displayvoltperdiv);
+                usb_CDC_send_text(",CH2PROBE=");  usb_CDC_send_decimal(scopesettings.channel2.magnification);
+                usb_CDC_send_text(",CH2INV=");    usb_CDC_send_decimal(scopesettings.channel2.invert);
                 usb_CDC_send_text("\n");
                 usb_CDC_in_ep_callback();
             }
