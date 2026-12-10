@@ -1858,23 +1858,79 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 usb_CDC_send_text("\n");
                 usb_CDC_in_ep_callback();
             }
-            else if (my_strcasecmp(rx_buffer, "#FEL") == 0)
+            else if (my_strcasecmp(rx_buffer, "#SCREEN") == 0)
             {
-                //Acknowledge the command before the USB connection drops
-                usb_CDC_send_text("#OK,FEL\n");
+                //Screenshot: one text header line, then the raw frame buffer the display
+                //engine is showing (800 x 480 pixels, RGB565, little endian, row by row),
+                //then the line "#END".
+                //The transmit ring buffer is 32 KB and only drains when
+                //usb_CDC_in_ep_callback() is called, so the image goes out in chunks
+                //that are queued and flushed one at a time.
+                const uint32 total = SCREEN_WIDTH * SCREEN_HEIGHT * 2;
+                const uint32 chunk = 16384;
+                uint8 *frame = (uint8 *)maindisplaybuffer;
+                uint32 sent = 0;
+
+                usb_CDC_send_text("#OK,SCREEN,800,480,RGB565,");
+                usb_CDC_send_decimal(total);
+                usb_CDC_send_text("\n");
                 usb_CDC_in_ep_callback();
 
-                //Give the USB transfer time to actually leave before the reset
-                timer0_delay(100);
+                while (sent < total)
+                {
+                    uint32 n = total - sent;
+                    if (n > chunk) n = chunk;
 
-                //Request FEL mode (no on screen boot menu) on the next boot.
-                //Same sector/address the boot menu setting already uses, so the
-                //bootloader picks this up without any touch input.
-                uint32 *ptr = STARTUP_CONFIG_ADDRESS;
-                ptr[0] = 2;
-                sd_card_write(DISPLAY_CONFIG_SECTOR, 1, (uint8 *)0x81BFFC00);
+                    usb_CDC_send_data(&frame[sent], n);
+                    usb_CDC_in_ep_callback();
+                    sent += n;
+                }
 
-                watchdog_reset_now();
+                //The image is a whole number of 512 byte packets, and the host driver
+                //holds back the tail of such a transfer until a shorter packet arrives.
+                //This closing line is that shorter packet, and marks the end for the host.
+                usb_CDC_send_text("#END\n");
+                usb_CDC_in_ep_callback();
+            }
+            else if (my_strcasecmp(rx_buffer, "#FEL") == 0)
+            {
+                //Request FEL mode (no on screen boot menu) on the next boot, through the
+                //same SD sector the boot menu setting uses, so the bootloader picks it
+                //up without any touch input.
+                //The sector is read from the card first: the RAM copy at 0x81BFFC00 is
+                //only filled by the bootloader, so in a build that was itself loaded
+                //over FEL it holds garbage, and writing it back would destroy the
+                //display configuration stored in the same sector.
+                //The boot choice is a single byte at offset 0x1F, which is how the
+                //bootloader reads it, so it is written as a byte here too.
+                uint8 *config = (uint8 *)0x81BFFC00;
+
+                if (sd_card_read(DISPLAY_CONFIG_SECTOR, 1, config) != SD_OK)
+                {
+                    usb_CDC_send_text("#ERR,SD_READ\n");
+                    usb_CDC_in_ep_callback();
+                }
+                else
+                {
+                    config[0x1F] = 2;
+
+                    if (sd_card_write(DISPLAY_CONFIG_SECTOR, 1, config) != SD_OK)
+                    {
+                        usb_CDC_send_text("#ERR,SD_WRITE\n");
+                        usb_CDC_in_ep_callback();
+                    }
+                    else
+                    {
+                        //Acknowledge the command before the USB connection drops
+                        usb_CDC_send_text("#OK,FEL\n");
+                        usb_CDC_in_ep_callback();
+
+                        //Give the USB transfer time to actually leave before the reset
+                        timer0_delay(100);
+
+                        watchdog_reset_now();
+                    }
+                }
             }
             else if (my_strcasecmp(rx_buffer, "#READ") == 0)
             {

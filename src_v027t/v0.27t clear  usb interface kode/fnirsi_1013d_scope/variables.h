@@ -92,6 +92,11 @@
 
 #define SETTINGS_SECTOR                 709    //old 700 Location of the settings on the SD card for now
 #define DISPLAY_CONFIG_SECTOR           710
+
+//Development builds: 1 forces USB serial (CDC) mode on at every start, whatever the saved
+//menu setting says, so a build loaded over FEL is always reachable from the PC. Such a
+//build cannot act as USB mass storage. Set to 0 for a build meant for normal use.
+#define DEV_FORCE_SERIAL_MODE           1
 #define STARTUP_CONFIG_ADDRESS          (uint32*)0x81BFFC1F //value for default start firmware (0-pepco,1-fnirsi, 2-FEL, <3 skip menu)
                                                //configuration_data         file_setup 
 #define CHANNEL1_SETTING_OFFSET          8     //24 all, used 11*16bit=11   used 21*16bit

@@ -100,6 +100,22 @@ int main(void)
     while(1);
   }
 
+  //Load the display configuration sector into its fixed place in memory. On a normal start
+  //the bootloader has already done this, but a build loaded over FEL starts without it, and
+  //the boot menu settings code reads this copy and writes it back to the card as a whole.
+  //A boot choice of 2 means the "#FEL" USB command asked for FEL mode. Bootloaders before
+  //v0.9 leave that value in place, which would send every following start into FEL, so it
+  //is put back to 4 here (show the boot menu, peco selected), the firmware's own default.
+  {
+    uint8 *config = (uint8 *)0x81BFFC00;
+
+    if((sd_card_read(DISPLAY_CONFIG_SECTOR, 1, config) == SD_OK) && (config[0x1F] == 2))
+    {
+      config[0x1F] = 4;
+      sd_card_write(DISPLAY_CONFIG_SECTOR, 1, config);
+    }
+  }
+
   load_picture("scope.bmp");
 
   //Setup the touch panel interface
@@ -114,6 +130,12 @@ int main(void)
 
   //Load configuration data from FLASH
   scope_load_configuration_data();
+
+#if DEV_FORCE_SERIAL_MODE
+  //Development build: always start in USB serial mode (see variables.h). Only the value
+  //in memory is changed here; it reaches flash only if the settings get saved later.
+  USB_CH340 = 1;
+#endif
 
   //Setup the USB interface
   usb_device_init();
