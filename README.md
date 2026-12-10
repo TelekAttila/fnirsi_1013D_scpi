@@ -71,6 +71,7 @@ Ready-made scripts are in [`usb_tests/`](usb_tests):
 | `send_command.ps1 -Command "<text>"` | Send one command line and print the reply |
 | `set_commands_test.ps1` | Checks the `#SET` commands |
 | `fel_cycle.sh [COM]` | Development: load the freshly built firmware into the scope's RAM |
+| `sd_install.py <COM> info\|backup\|install\|convert ...` | Look at, save or replace the firmware on the SD card over USB |
 
 ## Status
 
@@ -89,8 +90,10 @@ Known limits:
 - Settings changed over USB are not saved to the card; after a restart the saved ones are back.
 - PulseView finds the scope and reads its settings (same driver as sigrok-cli); capturing in its
   window was not checked. ngscopeclient was not tried.
-- Installing a build on the SD card through the updater was not tried with this fork yet; so far
-  it has only been run by loading it into RAM (see below).
+- Starting from the SD card works: the test device runs the release build from its card, with
+  the upstream boot loader v0.7 and updater v0.02r. It was converted from the old card layout
+  (boot loader v0.05, scope v0.26v7) over USB with `sd_install.py convert`. Restarts were done
+  through the watchdog (`#RESET`); the upstream updater on the card was not started.
 - The remote commands are handled in the main loop and while a menu waits for touch. A build
   that hangs stops answering; there is no watchdog once the first command has been received.
 
@@ -100,19 +103,20 @@ Needed: `arm-none-eabi-gcc` (tested with Arm GNU Toolchain 14.2.Rel1), GNU make,
 and a POSIX shell (Git Bash on Windows).
 
 ```
-cd "src_v027t/v0.27t clear  usb interface kode/fnirsi_1013d_scope"
-make build
+sh build.sh release      # for installing on the SD card  -> dist/scope v0.27t SCPI1.bin
+sh build.sh dev          # for loading into RAM over FEL  -> dist/scope v0.27t SCPI1 dev.bin
 ```
 
-The result is `dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin`. The last step of the upstream
-makefile copies the file to a folder that does not exist here; that error is harmless.
+The two kinds differ in `DEV_BUILD` (see `variables.h`):
 
-Two switches in `variables.h` decide what kind of build it is:
-
-| Switch | 1 (as committed, for development) | 0 (for a build installed on the card) |
+| | Development build | Release build |
 |---|---|---|
-| `DEV_FORCE_SERIAL_MODE` | USB is always a serial port; the scope cannot be a USB drive | The menu setting decides |
-| `DEV_FEL_SESSION_GUARD` | A build started through `#FEL` that hangs while starting resets itself back into FEL mode | No watchdog |
+| USB | Always a serial port; the scope cannot be a USB drive | The menu setting decides |
+| Start | A build started through `#FEL` that hangs while starting resets itself back into FEL mode | No watchdog |
+
+A plain `make build` in the firmware folder gives a development build in
+`dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin`. The last step of the upstream makefile copies
+the file to a folder that does not exist here; that error is harmless.
 
 ## Installing
 
@@ -128,12 +132,31 @@ xfel exec 0x80000000
 On Windows the FEL device needs the WinUSB driver (Zadig). After a power cycle the scope starts
 whatever is on the SD card again.
 
-**Installing on the SD card (not tried with this fork):** the scope must already run the Atlan
-firmware with its boot loader and updater; follow the
-[upstream guide](https://github.com/Atlan4/Fnirsi1013D/tree/main/Guide%20to%20firmware) for that.
-Build with both switches above set to 0, name the file like the upstream scope images
-(`scope v0.27t SCPI1.bin`), and upload it with the UPDATER from the boot menu like any upstream
-`scope v*.bin`. Use a spare SD card so that the working one stays as it is.
+**Installing on the SD card:** the card must have the boot loader layout the Atlan firmware uses
+after v0.26v7: new boot loader, updater at sector 80, scope program at sector 750. The old boot
+loader starts the program at sector 80, where this firmware does not fit in front of the
+settings sectors. A card with an older firmware has to be converted first, either with the
+[upstream transition guide](https://github.com/Atlan4/Fnirsi1013D/tree/main/Guide%20to%20firmware)
+or with `sd_install.py convert` (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); it replaces
+the boot loader, so read that section first).
+
+The release build takes the USB mode from the scope's menu (other settings): it has to be set
+to serial for the remote interface, otherwise the scope is a USB drive as before.
+
+With a card in the new layout there are two ways to put the release build on it:
+
+- the upstream UPDATER from the boot menu, with the file named like the upstream scope images
+  (`scope v0.27t SCPI1.bin`), or
+- over USB from a running copy of this firmware (for example one loaded over FEL):
+
+  ```
+  python usb_tests/sd_install.py COM6 info
+  python usb_tests/sd_install.py COM6 install "dist/scope v0.27t SCPI1.bin" old_program.bin
+  ```
+
+  It saves the program that is on the card, writes the new one with the header last, and reads
+  everything back. It refuses to write when the card does not have the new layout. `#RESET`
+  then restarts the scope from the card.
 
 **USB serial mode:** remote control needs the USB serial mode switch in the system settings
 (other settings) turned on; it takes effect at the next start. Leave "dev mode" off: it sends a

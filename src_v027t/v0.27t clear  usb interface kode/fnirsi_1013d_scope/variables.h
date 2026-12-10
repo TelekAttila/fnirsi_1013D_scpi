@@ -101,10 +101,17 @@
 #define SETTINGS_SECTOR                 709    //old 700 Location of the settings on the SD card for now
 #define DISPLAY_CONFIG_SECTOR           710
 
+//Kind of build: 1 a development build that is loaded into RAM over FEL, 0 a release build that
+//is installed on the SD card. Chosen on the make command line (build.sh does that):
+//  make build EXTRA_CFLAGS=-DDEV_BUILD=0
+#ifndef DEV_BUILD
+#define DEV_BUILD                       1
+#endif
+
 //Development builds: 1 forces USB serial (CDC) mode on at every start, whatever the saved
 //menu setting says, so a build loaded over FEL is always reachable from the PC. Such a
-//build cannot act as USB mass storage. Set to 0 for a build meant for normal use.
-#define DEV_FORCE_SERIAL_MODE           1
+//build cannot act as USB mass storage.
+#define DEV_FORCE_SERIAL_MODE           DEV_BUILD
 
 //Development builds: 1 guards the start of a build that was loaded through the "#FEL" USB
 //command. Such a start finds boot choice 2 (FEL) still on the SD card. The guard leaves it
@@ -113,7 +120,7 @@
 //the scope. The first command received (or 30 seconds without one) ends the guard: the
 //boot choice goes back to 4 (boot menu) and the watchdog is switched off.
 //With 0 the boot choice is put back to 4 right at start and the watchdog is never used.
-#define DEV_FEL_SESSION_GUARD           1
+#define DEV_FEL_SESSION_GUARD           DEV_BUILD
 
 //Test aid for the guard above: 1 makes the build hang on purpose right after the SD card
 //is mounted. Must be 0 in any build that is meant to run.

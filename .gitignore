@@ -7,3 +7,9 @@ tools/
 # Build output
 **/build/
 **/dist/
+
+# Build log of build.sh
+build.log
+
+# Python cache
+__pycache__/

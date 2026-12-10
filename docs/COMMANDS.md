@@ -148,6 +148,21 @@ Replies start with `#OK` or `#ERR`. Unknown commands give `#ERR,UNKNOWN`.
 | `#IDN,RIGOL`, `#IDN,FNIRSI` | `#OK,IDN` | Choose the identity for SCPI, see above |
 | `#FEL` | `#OK,FEL` | Write "start in FEL mode" to the SD card and restart. For development, see DEVELOPMENT.md |
 
+### SD card
+
+| Command | Reply | Description |
+|---|---|---|
+| `#SDREAD,sector` | `#OK,SDREAD,<sector>,<1024 hex digits>` | One sector of the SD card. Read only. `#ERR,SD_READ` on failure |
+| `#FWBUF,offset,hex` | `#OK,FWBUF` | Put bytes (hex, at most 128 per line) into a 512 byte sector buffer at offset 0..511. `#ERR,FWBUF` for bad hex or an offset past the end |
+| `#FWSECTOR,index,adler32` | `#OK,FWSECTOR,<index>` | Write the sector buffer as sector `index` (0..4095) of the scope program, that is card sector 750 + index, and read it back. The Adler-32 checksum (decimal) of the buffer must match. Sector 0 must carry the eGON header mark or be all zero. Errors: `#ERR,RANGE`, `#ERR,CHECKSUM`, `#ERR,HEADER`, `#ERR,SD_WRITE`, `#ERR,SD_READ`, `#ERR,VERIFY` |
+| `#SDWRITE,sector,adler32` | `#OK,SDWRITE,<sector>` | Like `#FWSECTOR`, with the card sector given directly. Allowed: 16..707 (boot loader, updater) and 750..4845 (scope program). Sectors 16, 80 and 750 must get a program header or zeros. Same errors |
+| `#SAVE` | `#OK,SAVE` | Save the current settings to the card, as switching the scope off does. In a development build this includes USB serial mode being on |
+| `#RESET` | `#OK,RESET` | Restart the scope; the boot loader starts what the card holds |
+
+`usb_tests/sd_install.py` uses these to install firmware. The partition table, the calibration,
+settings and display configuration sectors (708..710) and the file partition cannot be written
+with them; `#SAVE`, `#FEL` and the firmware itself write the settings sectors in their own way.
+
 ### Settings
 
 All reply `#OK,SET`, or `#ERR,RANGE` where noted.

@@ -1494,7 +1494,69 @@ static uint16 lcd_y2 = 70;
 char line[128];
 
 // extern alebo definícia štruktúry (ak nie je v .h)
-#define RX_BUFFER_SIZE 128
+#define RX_BUFFER_SIZE 320      //Room for a "#FWBUF" line with 128 data bytes as hex
+
+//Installing a scope program on the SD card over USB ("#FWBUF" / "#FWSECTOR" commands).
+//The boot loader loads the scope program from this sector on; the image starts with its eGON header.
+#define SCOPE_PROGRAM_START_SECTOR   750
+#define SCOPE_PROGRAM_MAX_SECTORS    4096    //2 MB, far more than an image needs
+
+//"#SDWRITE" may write the firmware area of the card only: the boot loader and updater (sectors
+//16..707) and the scope program (750 on). The partition table (sector 0), the calibration,
+//settings and display configuration sectors (708..710) and the file partition are out of reach.
+#define FIRMWARE_AREA_FIRST_SECTOR   16
+#define FIRMWARE_AREA_LAST_SECTOR    707
+#define BOOT_LOADER_START_SECTOR     16
+#define UPDATER_START_SECTOR         80
+
+//1 when the sector buffer may be written to this card sector
+static uint8 usb_firmware_sector_allowed(uint32 sector)
+{
+    if (sector >= FIRMWARE_AREA_FIRST_SECTOR && sector <= FIRMWARE_AREA_LAST_SECTOR)
+        return 1;
+
+    return (sector >= SCOPE_PROGRAM_START_SECTOR && sector < SCOPE_PROGRAM_START_SECTOR + SCOPE_PROGRAM_MAX_SECTORS);
+}
+
+//1 when the sector buffer is fit to be the first sector of a program: it carries the eGON
+//header mark, or is all zero (which makes the boot ROM / boot loader skip the program)
+static uint8 usb_sector_buffer_is_header(const uint8 *buffer)
+{
+    if (memcmp(&buffer[4], "eGON.", 5) == 0)
+        return 1;
+
+    for (uint32 n = 0; n < 512; n++)
+        if (buffer[n]) return 0;
+
+    return 1;
+}
+
+//One sector of the new program, filled by "#FWBUF" and written by "#FWSECTOR"
+static uint8 fw_sector[512];
+static uint8 fw_verify[512];
+
+static int32 usb_hex_digit(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+//Adler-32 checksum, the same as zlib.adler32 on the PC
+static uint32 usb_adler32(const uint8 *data, uint32 length)
+{
+    uint32 a = 1;
+    uint32 b = 0;
+
+    while (length--)
+    {
+        a = (a + *data++) % 65521;
+        b = (b + a) % 65521;
+    }
+
+    return (b << 16) | a;
+}
 static char rx_buffer[RX_BUFFER_SIZE];
 static uint32 rx_index = 0;
 
@@ -2170,6 +2232,171 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 //This closing line is that shorter packet, and marks the end for the host.
                 usb_CDC_send_text("#END\n");
                 usb_CDC_in_ep_callback();
+            }
+            else if (strncmp(rx_buffer, "#SDREAD,", 8) == 0)
+            {
+                //#SDREAD,sector: one sector of the SD card as 1024 hex digits. Read only.
+                uint32 sector = usb_parse_uint(&rx_buffer[8]);
+
+                if (sd_card_read(sector, 1, fw_verify) != SD_OK)
+                {
+                    usb_CDC_send_text("#ERR,SD_READ\n");
+                }
+                else
+                {
+                    usb_CDC_send_text("#OK,SDREAD,");
+                    usb_CDC_send_decimal(sector);
+                    usb_CDC_send_text(",");
+
+                    for (uint32 n = 0; n < 512; n++)
+                        send_hex_byte(fw_verify[n]);
+
+                    usb_CDC_send_text("\n");
+                }
+
+                usb_CDC_in_ep_callback();
+            }
+            else if (strncmp(rx_buffer, "#FWBUF,", 7) == 0)
+            {
+                //#FWBUF,offset,hex: put bytes into the sector buffer at offset (0..511)
+                const char *p = &rx_buffer[7];
+                uint32 offset = usb_parse_uint(p);
+                uint8  ok = 1;
+
+                p = usb_skip_to_next_arg(p);
+
+                while (*p && ok)
+                {
+                    int32 high = usb_hex_digit(p[0]);
+                    int32 low  = (high >= 0) ? usb_hex_digit(p[1]) : -1;
+
+                    if (low < 0 || offset >= 512)
+                    {
+                        ok = 0;
+                    }
+                    else
+                    {
+                        fw_sector[offset++] = (uint8)((high << 4) | low);
+                        p += 2;
+                    }
+                }
+
+                usb_CDC_send_text(ok ? "#OK,FWBUF\n" : "#ERR,FWBUF\n");
+                usb_CDC_in_ep_callback();
+            }
+            else if (strncmp(rx_buffer, "#FWSECTOR,", 10) == 0)
+            {
+                //#FWSECTOR,index,adler32: write the sector buffer as sector "index" of the scope
+                //program on the SD card (card sector 750 + index) and read it back. The
+                //checksum (decimal) must be that of the 512 bytes in the buffer, so a
+                //sector damaged or mixed up on the way is never written. Sector 0 holds
+                //the header the boot loader looks for: it has to carry the eGON mark, or be
+                //all zero (which makes the boot loader skip the program while it is replaced).
+                const char *p = &rx_buffer[10];
+                uint32 index = usb_parse_uint(p);
+                p = usb_skip_to_next_arg(p);
+                uint32 checksum = usb_parse_uint(p);
+                uint8  header_ok = 1;
+
+                if (index == 0 && memcmp(&fw_sector[4], "eGON.EXE", 8) != 0)
+                {
+                    for (uint32 n = 0; n < 512; n++)
+                        if (fw_sector[n]) header_ok = 0;
+                }
+
+                if (index >= SCOPE_PROGRAM_MAX_SECTORS || *p == 0)
+                {
+                    usb_CDC_send_text("#ERR,RANGE\n");
+                }
+                else if (checksum != usb_adler32(fw_sector, 512))
+                {
+                    usb_CDC_send_text("#ERR,CHECKSUM\n");
+                }
+                else if (!header_ok)
+                {
+                    usb_CDC_send_text("#ERR,HEADER\n");
+                }
+                else if (sd_card_write(SCOPE_PROGRAM_START_SECTOR + index, 1, fw_sector) != SD_OK)
+                {
+                    usb_CDC_send_text("#ERR,SD_WRITE\n");
+                }
+                else if (sd_card_read(SCOPE_PROGRAM_START_SECTOR + index, 1, fw_verify) != SD_OK)
+                {
+                    usb_CDC_send_text("#ERR,SD_READ\n");
+                }
+                else if (memcmp(fw_sector, fw_verify, 512) != 0)
+                {
+                    usb_CDC_send_text("#ERR,VERIFY\n");
+                }
+                else
+                {
+                    usb_CDC_send_text("#OK,FWSECTOR,");
+                    usb_CDC_send_decimal(index);
+                    usb_CDC_send_text("\n");
+                }
+
+                usb_CDC_in_ep_callback();
+            }
+            else if (strncmp(rx_buffer, "#SDWRITE,", 9) == 0)
+            {
+                //#SDWRITE,sector,adler32: write the sector buffer to a card sector of the
+                //firmware area and read it back. Same checks as "#FWSECTOR"; the sectors
+                //where the boot loader, the updater and the scope program start must get
+                //a program header or zeros.
+                const char *p = &rx_buffer[9];
+                uint32 sector = usb_parse_uint(p);
+                p = usb_skip_to_next_arg(p);
+                uint32 checksum = usb_parse_uint(p);
+                uint8  is_start = (sector == BOOT_LOADER_START_SECTOR || sector == UPDATER_START_SECTOR || sector == SCOPE_PROGRAM_START_SECTOR);
+
+                if (!usb_firmware_sector_allowed(sector) || *p == 0)
+                {
+                    usb_CDC_send_text("#ERR,RANGE\n");
+                }
+                else if (checksum != usb_adler32(fw_sector, 512))
+                {
+                    usb_CDC_send_text("#ERR,CHECKSUM\n");
+                }
+                else if (is_start && !usb_sector_buffer_is_header(fw_sector))
+                {
+                    usb_CDC_send_text("#ERR,HEADER\n");
+                }
+                else if (sd_card_write(sector, 1, fw_sector) != SD_OK)
+                {
+                    usb_CDC_send_text("#ERR,SD_WRITE\n");
+                }
+                else if (sd_card_read(sector, 1, fw_verify) != SD_OK)
+                {
+                    usb_CDC_send_text("#ERR,SD_READ\n");
+                }
+                else if (memcmp(fw_sector, fw_verify, 512) != 0)
+                {
+                    usb_CDC_send_text("#ERR,VERIFY\n");
+                }
+                else
+                {
+                    usb_CDC_send_text("#OK,SDWRITE,");
+                    usb_CDC_send_decimal(sector);
+                    usb_CDC_send_text("\n");
+                }
+
+                usb_CDC_in_ep_callback();
+            }
+            else if (my_strcasecmp(rx_buffer, "#SAVE") == 0)
+            {
+                //Save the current settings to the SD card, as switching the scope off does.
+                //In a development build this includes USB serial mode being on.
+                scope_save_configuration_data();
+                usb_CDC_send_text("#OK,SAVE\n");
+                usb_CDC_in_ep_callback();
+            }
+            else if (my_strcasecmp(rx_buffer, "#RESET") == 0)
+            {
+                //Restart the scope: the boot loader starts whatever the SD card holds
+                usb_CDC_send_text("#OK,RESET\n");
+                usb_CDC_in_ep_callback();
+                timer0_delay(100);
+                watchdog_reset_now();
             }
             else if (my_strcasecmp(rx_buffer, "#FEL") == 0)
             {

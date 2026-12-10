@@ -78,7 +78,7 @@ OBJECTFILES= \
 
 
 # C Compiler Flags
-CFLAGS=-Wall -Wno-write-strings -Wno-char-subscripts -fno-stack-protector -fno-builtin -DNO_STDLIB=1 -mcpu='arm926ej-s' -O3 -mfloat-abi=soft
+CFLAGS=-Wall -Wno-write-strings -Wno-char-subscripts -fno-stack-protector -fno-builtin -DNO_STDLIB=1 -mcpu='arm926ej-s' -O3 -mfloat-abi=soft ${EXTRA_CFLAGS}
 
 # CC Compiler Flags
 CCFLAGS=
