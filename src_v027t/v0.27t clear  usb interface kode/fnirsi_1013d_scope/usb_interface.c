@@ -1512,6 +1512,97 @@ static void usb_CDC_send_decimal(uint32 value)
     usb_CDC_send_text(&buf[i]);
 }
 
+//Set run (1) or stop (0) the way the on-screen RUN/STOP button does it, so the screen
+//shows the new state too. Returns 0 in waveform view mode, where that button does not exist.
+static uint8 usb_set_run_state(uint8 run)
+{
+    if (scopesettings.waveviewmode)
+        return 0;
+
+    if (scopesettings.runstate != run)
+    {
+        scopesettings.runstate = run;
+
+        scope_run_stop_button(0);
+
+        if (run)
+        {
+            if (scopesettings.long_mode) scope_preset_values();
+
+            scope_acqusition_settings(0);
+
+            match_volt_per_div_settings(&scopesettings.channel1);
+            match_volt_per_div_settings(&scopesettings.channel2);
+        }
+
+        scope_run_stop_text();
+    }
+
+    return 1;
+}
+
+static void usb_CDC_send_signed(int32 value)
+{
+    if (value < 0)
+    {
+        usb_CDC_send_text("-");
+        value = -value;
+    }
+
+    usb_CDC_send_decimal((uint32)value);
+}
+
+//One ",<prefix><name>=value" field of the "#WAVE" header line
+static void usb_wave_prefixed_field(const char *prefix, const char *name, int32 value)
+{
+    usb_CDC_send_text(",");
+    usb_CDC_send_text(prefix);
+    usb_CDC_send_text(name);
+    usb_CDC_send_text("=");
+    usb_CDC_send_signed(value);
+}
+
+static void usb_wave_field(const char *name, int32 value)
+{
+    usb_wave_prefixed_field("", name, value);
+}
+
+//The fields of one channel in the "#WAVE" header line. They are the inputs of the
+//firmware's own voltage calculation (fpga_read_sample_data and scope_display_voltage):
+//  value = sample + DCRAW - 128
+//  value = (value * CAL) >> 21
+//  value = (value * VSF) / 10000                  only when VDIV and SVDIV differ
+//  volts = value * MUL * 0.01 * 1000^(SCALE - 4)
+static void usb_wave_channel_fields(const char *prefix, PCHANNELSETTINGS settings)
+{
+    const VOLTCALCDATA *vcd = &volt_calc_data[settings->magnification][settings->displayvoltperdiv];
+    int32 dcraw = 0;
+
+    #define WAVE_FIELD(name, value)  usb_wave_prefixed_field(prefix, name, (int32)(value))
+
+    if (settings->dc_shift_value)
+        dcraw = (settings->dcoffset * 100) / settings->dc_shift_value;
+
+    WAVE_FIELD("EN",    settings->enable);
+    WAVE_FIELD("COUP",  settings->coupling);
+    WAVE_FIELD("PROBE", settings->magnification);
+    WAVE_FIELD("INV",   settings->invert);
+    WAVE_FIELD("VDIV",  settings->displayvoltperdiv);
+    WAVE_FIELD("SVDIV", settings->samplevoltperdiv);
+    WAVE_FIELD("CAL",   settings->input_calibration[settings->samplevoltperdiv]);
+    WAVE_FIELD("VSF",   vertical_scaling_factors[settings->displayvoltperdiv][settings->samplevoltperdiv]);
+    WAVE_FIELD("MUL",   vcd->mul_factor);
+    WAVE_FIELD("SCALE", vcd->volt_scale);
+    WAVE_FIELD("DCRAW", dcraw);
+    WAVE_FIELD("POS",   settings->traceposition);
+    WAVE_FIELD("MIN",   settings->min);
+    WAVE_FIELD("MAX",   settings->max);
+    WAVE_FIELD("AVG",   settings->average);
+    WAVE_FIELD("PP",    settings->peakpeak);
+
+    #undef WAVE_FIELD
+}
+
 //void usb_CDC_receive_callback(uint8 *data, uint32 len)
 void usb_CDC_receive_callback(void)
 {
@@ -1732,14 +1823,14 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
             }
             else if (my_strcasecmp(rx_buffer, "#RUN") == 0)
             {
-                scopesettings.runstate = 1;
-                usb_CDC_send_text("#OK,RUN\n");
+                if (usb_set_run_state(1)) usb_CDC_send_text("#OK,RUN\n");
+                else                      usb_CDC_send_text("#ERR,WAVEVIEW\n");
                 usb_CDC_in_ep_callback();
             }
             else if (my_strcasecmp(rx_buffer, "#STOP") == 0)
             {
-                scopesettings.runstate = 0;
-                usb_CDC_send_text("#OK,STOP\n");
+                if (usb_set_run_state(0)) usb_CDC_send_text("#OK,STOP\n");
+                else                      usb_CDC_send_text("#ERR,WAVEVIEW\n");
                 usb_CDC_in_ep_callback();
             }
             else if (my_strcasecmp(rx_buffer, "#SINGLE") == 0)
@@ -1862,6 +1953,45 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 usb_CDC_send_text(",CH2COUP=");   usb_CDC_send_decimal(scopesettings.channel2.coupling);
                 usb_CDC_send_text(",CH2VDIV=");   usb_CDC_send_decimal(scopesettings.channel2.displayvoltperdiv);
                 usb_CDC_send_text("\n");
+                usb_CDC_in_ep_callback();
+            }
+            else if (my_strcasecmp(rx_buffer, "#WAVE") == 0)
+            {
+                //Captured waveform with everything needed to turn it into volts and seconds.
+                //Reply: a header line "#OK,WAVE,NAME=value,...", then N raw sample bytes of
+                //channel 1, N raw sample bytes of channel 2, then the line "#END".
+                //  N        samples per channel
+                //  FS       sample rate in samples per second (time step = 1 / FS)
+                //  DIVHZ    1 / time per division, in Hz
+                //  TRIGIDX  index of the sample at the trigger point, HAVETRIG 1 when triggered
+                //  TRIGX    screen x position of the trigger point
+                //  C1.. C2..  per channel fields, see usb_wave_channel_fields
+                uint32 count = scopesettings.samplecount;
+
+                if (count > MAX_SAMPLE_BUFFER_SIZE) count = MAX_SAMPLE_BUFFER_SIZE;
+
+                usb_CDC_send_text("#OK,WAVE");
+                usb_wave_field("N",        count);
+                usb_wave_field("FS",       sample_rate[scopesettings.samplerate]);
+                usb_wave_field("DIVHZ",    frequency_per_div[scopesettings.timeperdiv]);
+                usb_wave_field("TIME",     scopesettings.timeperdiv);
+                usb_wave_field("LONG",     scopesettings.long_mode);
+                usb_wave_field("RUN",      scopesettings.runstate);
+                usb_wave_field("TRIGIDX",  disp_trigger_index);
+                usb_wave_field("HAVETRIG", disp_have_trigger);
+                usb_wave_field("TRIGX",    scopesettings.triggerhorizontalposition);
+                usb_wave_field("TCH",      scopesettings.triggerchannel);
+                usb_wave_channel_fields("C1", &scopesettings.channel1);
+                usb_wave_channel_fields("C2", &scopesettings.channel2);
+                usb_CDC_send_text("\n");
+                usb_CDC_in_ep_callback();
+
+                usb_CDC_send_data(scopesettings.channel1.tracebuffer, count);
+                usb_CDC_in_ep_callback();
+                usb_CDC_send_data(scopesettings.channel2.tracebuffer, count);
+                usb_CDC_in_ep_callback();
+
+                usb_CDC_send_text("#END\n");
                 usb_CDC_in_ep_callback();
             }
             else if (strncmp(rx_buffer, "#TOUCH,", 7) == 0)
