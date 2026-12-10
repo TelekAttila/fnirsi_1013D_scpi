@@ -38,10 +38,69 @@ extern IRQHANDLERFUNCION interrupthandlers[];
 
 //----------------------------------------------------------------------------------------------------------------------------------
 
+//Start guard for builds loaded through the "#FEL" USB command. See DEV_FEL_SESSION_GUARD in variables.h
+
+#define BOOT_CHOICE_OFFSET       0x1F        //Byte in the display configuration sector the bootloader reads
+#define BOOT_CHOICE_MENU         4           //Show the boot menu with peco selected
+#define BOOT_CHOICE_FEL          2           //Go straight to FEL mode
+
+#define DEV_SESSION_TIMEOUT      30000       //Milliseconds to wait for the first USB command
+
+static uint8  dev_session_pending  = 0;
+static uint32 dev_session_deadline = 0;
+
+//Put a leftover FEL boot choice on the SD card back to the boot menu
+static void restore_boot_choice(void)
+{
+  uint8 *config = (uint8 *)0x81BFFC00;
+
+  if((sd_card_read(DISPLAY_CONFIG_SECTOR, 1, config) == SD_OK) && (config[BOOT_CHOICE_OFFSET] == BOOT_CHOICE_FEL))
+  {
+    config[BOOT_CHOICE_OFFSET] = BOOT_CHOICE_MENU;
+    sd_card_write(DISPLAY_CONFIG_SECTOR, 1, config);
+  }
+}
+
+static void dev_session_end(void)
+{
+  dev_session_pending = 0;
+  restore_boot_choice();
+  watchdog_stop();
+}
+
+void dev_session_confirm(void)
+{
+  if(dev_session_pending)
+  {
+    dev_session_end();
+  }
+}
+
+static void dev_session_poll(void)
+{
+  if(dev_session_pending)
+  {
+    watchdog_feed();
+
+    //Nobody on the USB side: carry on as a normal standalone start
+    if(timer0_get_ticks() > dev_session_deadline)
+    {
+      dev_session_end();
+    }
+  }
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
 int main(void)
 {
   //Initialize data in BSS section
   memset(&BSS_START, 0, &BSS_END - &BSS_START);
+
+#if DEV_FEL_SESSION_GUARD
+  //Cover the whole start, also the part before the SD card can tell how the build was started
+  watchdog_start();
+#endif
 
   //Initialize the clock system
   sys_clock_init();
@@ -96,6 +155,11 @@ int main(void)
     display_set_font(&font_3);
     display_text(30, 50, "SD ERROR");
 
+#if DEV_FEL_SESSION_GUARD
+    //Without the card there is no boot choice to come back to, so no point in resetting
+    watchdog_stop();
+#endif
+
     //On error just hang
     while(1);
   }
@@ -105,16 +169,32 @@ int main(void)
   //the boot menu settings code reads this copy and writes it back to the card as a whole.
   //A boot choice of 2 means the "#FEL" USB command asked for FEL mode. Bootloaders before
   //v0.9 leave that value in place, which would send every following start into FEL, so it
-  //is put back to 4 here (show the boot menu, peco selected), the firmware's own default.
+  //has to be put back to 4 (show the boot menu, peco selected), the firmware's own default:
+  //right here, or with the start guard once the PC is heard (see variables.h).
+#if DEV_FEL_SESSION_GUARD
   {
     uint8 *config = (uint8 *)0x81BFFC00;
 
-    if((sd_card_read(DISPLAY_CONFIG_SECTOR, 1, config) == SD_OK) && (config[0x1F] == 2))
+    if((sd_card_read(DISPLAY_CONFIG_SECTOR, 1, config) == SD_OK) && (config[BOOT_CHOICE_OFFSET] == BOOT_CHOICE_FEL))
     {
-      config[0x1F] = 4;
-      sd_card_write(DISPLAY_CONFIG_SECTOR, 1, config);
+      //Started through "#FEL": keep the FEL boot choice and the watchdog until the PC is heard
+      dev_session_pending  = 1;
+      dev_session_deadline = timer0_get_ticks() + DEV_SESSION_TIMEOUT;
+      watchdog_feed();
+    }
+    else
+    {
+      //Any other start: a reset would not lead back to FEL, so the watchdog has no use
+      watchdog_stop();
     }
   }
+#else
+  restore_boot_choice();
+#endif
+
+#if DEV_TEST_HANG_AT_START
+  while(1);
+#endif
 
   load_picture("scope.bmp");
 
@@ -363,6 +443,8 @@ int main(void)
     
     
     usb_CDC_receive_callback();
+
+    dev_session_poll();
     
     //--------------------------------------------------------------------------
     

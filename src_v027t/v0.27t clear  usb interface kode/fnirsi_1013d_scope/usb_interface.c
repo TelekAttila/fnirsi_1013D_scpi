@@ -1555,6 +1555,9 @@ void usb_CDC_receive_callback(void)
             rx_buffer[rx_index] = 0;
             rx_index = 0;
 
+            //A complete command line from the PC proves this build can be reached over USB
+            dev_session_confirm();
+
             //if (!first_command_received)
             //{
               //  first_command_received = 1;

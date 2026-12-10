@@ -97,6 +97,19 @@
 //menu setting says, so a build loaded over FEL is always reachable from the PC. Such a
 //build cannot act as USB mass storage. Set to 0 for a build meant for normal use.
 #define DEV_FORCE_SERIAL_MODE           1
+
+//Development builds: 1 guards the start of a build that was loaded through the "#FEL" USB
+//command. Such a start finds boot choice 2 (FEL) still on the SD card. The guard leaves it
+//there and runs the hardware watchdog until the PC sends its first command, so a build
+//that hangs while starting resets itself and comes back in FEL mode with nobody touching
+//the scope. The first command received (or 30 seconds without one) ends the guard: the
+//boot choice goes back to 4 (boot menu) and the watchdog is switched off.
+//With 0 the boot choice is put back to 4 right at start and the watchdog is never used.
+#define DEV_FEL_SESSION_GUARD           1
+
+//Test aid for the guard above: 1 makes the build hang on purpose right after the SD card
+//is mounted. Must be 0 in any build that is meant to run.
+#define DEV_TEST_HANG_AT_START          0
 #define STARTUP_CONFIG_ADDRESS          (uint32*)0x81BFFC1F //value for default start firmware (0-pepco,1-fnirsi, 2-FEL, <3 skip menu)
                                                //configuration_data         file_setup 
 #define CHANNEL1_SETTING_OFFSET          8     //24 all, used 11*16bit=11   used 21*16bit

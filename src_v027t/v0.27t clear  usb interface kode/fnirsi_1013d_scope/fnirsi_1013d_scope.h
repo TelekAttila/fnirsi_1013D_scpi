@@ -16,6 +16,11 @@
 
 //----------------------------------------------------------------------------------------------------------------------------------
 
+//Called for every command line received over USB. See DEV_FEL_SESSION_GUARD in variables.h
+void dev_session_confirm(void);
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
 #define CHANNEL1_COLOR         0x00FFFF00   //YELLOW_COLOR
 #define REF1_COLOR           0x00FFA500   //ORANGE_COLOR
 #define REF2_COLOR           0x00E9967A  //_COLOR

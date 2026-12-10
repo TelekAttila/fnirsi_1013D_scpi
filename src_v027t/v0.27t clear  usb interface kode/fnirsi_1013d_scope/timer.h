@@ -52,6 +52,10 @@ void timer0_irq_handler(void);
 
 uint32 timer0_get_ticks(void);
 
+void watchdog_start(void);
+void watchdog_feed(void);
+void watchdog_stop(void);
+
 void timer0_delay(uint32 timeout);
 
 //----------------------------------------------------------------------------------------------------------------------------------

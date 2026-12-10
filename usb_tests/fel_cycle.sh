@@ -5,7 +5,8 @@
 #   3. wait until the scope is back as a serial port
 #
 # Usage: sh fel_cycle.sh [COM port]      (default COM6)
-# Exit code 0 only if the new build answers on the serial port.
+# Exit code: 0 the new build answers on the serial port, 2 it did not and the scope is back
+# in FEL mode (ready for another load), 1 anything else.
 
 PORT="${1:-COM6}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -48,7 +49,12 @@ echo "fel_cycle: loading $(basename "$BIN")"
 "$XFEL" exec 0x80000000 || { echo "fel_cycle: xfel exec failed"; exit 1; }
 
 if ! wait_for 40 port_answers; then
-  echo "fel_cycle: new build does not answer on $PORT within 40 s"
+  # A build that hangs while starting is reset by its own watchdog and lands in FEL mode again
+  if in_fel; then
+    echo "fel_cycle: new build did not answer on $PORT; the scope reset itself and is back in FEL mode"
+    exit 2
+  fi
+  echo "fel_cycle: new build does not answer on $PORT within 40 s, and the scope is not in FEL mode"
   exit 1
 fi
 

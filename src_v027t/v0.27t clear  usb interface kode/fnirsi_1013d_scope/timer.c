@@ -64,6 +64,31 @@ void timer0_delay(uint32 timeout)
 
 //----------------------------------------------------------------------------------------------------------------------------------
 
+void watchdog_start(void)
+{
+  //Whole system reset when the watchdog is not fed for 16 seconds (longest interval)
+  *WDOG_CFG_REG  = 1;
+  *WDOG_MODE_REG = (11 << 4) | 1;
+  *WDOG_CTRL_REG = (0xA57 << 1) | 1;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
+void watchdog_feed(void)
+{
+  //Restart the watchdog interval
+  *WDOG_CTRL_REG = (0xA57 << 1) | 1;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
+void watchdog_stop(void)
+{
+  *WDOG_MODE_REG = 0;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
 void watchdog_reset_now(void)
 {
   //Trigger an immediate whole system reset through the hardware watchdog
