@@ -1923,8 +1923,10 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
             }
             else if (strncmp(rx_buffer, "#SET,TLEVEL,", 12) == 0)
             {
-                //Not a voltage: this is the on screen Y pixel position of the trigger
-                //level indicator (0..401). fpga_set_trigger_level() derives the actual
+                //Not a voltage: this is the on screen pixel position of the trigger level
+                //indicator (0..401), counted upwards from the bottom of the trace area (a
+                //larger value moves the indicator up; seen on hardware: 213 is drawn at
+                //screen y 236, 297 at y 152). fpga_set_trigger_level() derives the actual
                 //ADC trigger level from this plus the trigger channel's volt/div setting.
                 uint32 val = usb_parse_uint(&rx_buffer[12]);
                 if (val > 401) val = 401;
