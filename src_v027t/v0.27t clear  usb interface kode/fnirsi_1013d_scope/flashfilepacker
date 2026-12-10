@@ -1,0 +1,101 @@
+#!/usr/bin/env python
+"""
+Windows-native drop-in replacement for the Linux-only flashfilepacker tool shipped
+in the Atlan4/Fnirsi1013D repo (original: /home/peter/Data/NetbeansProjects/F1C100s/
+flashfilepacker, a compiled Linux x86-64 ELF binary).
+
+Behaviour (recovered from the original binary's own --help strings, embedded in its
+non-stripped debug info - not guessed):
+
+  Usage: flashfilepacker <options>
+  Options:
+    --out_file=filename    (-o) File to write the input file to
+    --in_file=filename     (-i) File to add to the output file at location given with --location
+    --location=location    (-l) Location in the output file where to write input file data
+  When output file exists it will be loaded first and data will be written from given location
+
+So -l is a byte OFFSET into the output file, not a padded total length: the input
+file's bytes are written into the output file starting at that offset. If the
+output file already exists its current content is kept and only the given range is
+overwritten; if it is shorter than offset+len(input), it is zero-padded to fit.
+--location accepts plain decimal or a 0x-prefixed hex value, matching the Makefile's
+own "-l 0x5BC00" call.
+"""
+
+import getopt
+import sys
+
+
+def parse_location(text):
+    if text.lower().startswith("0x"):
+        try:
+            return int(text, 16)
+        except ValueError:
+            sys.stderr.write("Error: Invalid hexadecimal location given\n")
+            raise
+    try:
+        return int(text, 10)
+    except ValueError:
+        sys.stderr.write("Error: Invalid decimal location given\n")
+        raise
+
+
+def main():
+    try:
+        opts, _ = getopt.getopt(
+            sys.argv[1:], "o:i:l:", ["out_file=", "in_file=", "location="]
+        )
+    except getopt.GetoptError:
+        sys.stderr.write(" invalid option given\n")
+        return 1
+
+    out_file = None
+    in_file = None
+    location_text = None
+
+    for opt, val in opts:
+        if opt in ("-o", "--out_file"):
+            out_file = val
+        elif opt in ("-i", "--in_file"):
+            in_file = val
+        elif opt in ("-l", "--location"):
+            location_text = val
+
+    if not out_file:
+        sys.stderr.write("Error: No output file specified\n")
+        return 1
+    if not in_file:
+        sys.stderr.write("Error: No input file specified\n")
+        return 1
+    if location_text is None:
+        sys.stderr.write("Error: No location specified\n")
+        return 1
+
+    try:
+        location = parse_location(location_text)
+    except ValueError:
+        return 1
+
+    with open(in_file, "rb") as f:
+        data = f.read()
+
+    try:
+        with open(out_file, "rb") as f:
+            out_data = bytearray(f.read())
+    except FileNotFoundError:
+        out_data = bytearray()
+
+    end = location + len(data)
+    if len(out_data) < end:
+        out_data.extend(b"\x00" * (end - len(out_data)))
+
+    out_data[location:end] = data
+
+    with open(out_file, "wb") as f:
+        f.write(out_data)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

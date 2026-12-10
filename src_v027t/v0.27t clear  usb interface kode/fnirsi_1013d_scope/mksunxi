@@ -1,0 +1,77 @@
+#!/usr/bin/env python
+"""
+Windows-native drop-in replacement for the Linux-only mksunxi tool shipped in the
+Atlan4/Fnirsi1013D repo (the original is a Linux x86-64 ELF binary).
+
+The image handed to this tool ALREADY starts with a 32-byte eGON header: start.s emits
+it (branch, "eGON.EXE", checksum placeholder, __program_size, "EXEC") and the linker
+script places it at 0x7FFFFFE0 so the code itself starts at 0x80000000. So this tool
+must fix that header IN PLACE, exactly like the original:
+
+    - pad the file with zero bytes to a multiple of 512 (one SD sector)
+    - offset 16: little-endian uint32 total length (header + code, padded)
+    - offset 12: Allwinner eGON checksum = sum of all little-endian uint32 words of
+      the file, modulo 2^32, with the checksum field itself taken as 0x5F0A6C39
+
+Verified against the reference "scope v0.27u.bin": its length field equals its file
+size and its stored checksum equals the value computed this way.
+
+It must NOT prepend a second header. An earlier version of this script did, which
+shifted the whole image by 32 bytes relative to its link address: code still ran (ARM
+branches are relative), but every absolute reference (.data, .rodata, strings, fonts,
+tables, function pointers) read from 32 bytes off.
+
+Usage: mksunxi <file.bin>   (modifies the file in place, safe to run twice)
+"""
+
+import struct
+import sys
+
+HEADER_SIZE = 32
+MAGIC = b"eGON.EXE"
+CHECKSUM_STAMP = 0x5F0A6C39
+SECTOR_SIZE = 512
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.stderr.write("usage: mksunxi <file.bin>\n")
+        return 1
+
+    path = sys.argv[1]
+
+    with open(path, "rb") as f:
+        image = bytearray(f.read())
+
+    if len(image) < HEADER_SIZE or image[4:12] != MAGIC:
+        sys.stderr.write(
+            "mksunxi: %s does not start with an eGON.EXE header (expected it from start.s); "
+            "refusing to modify it\n" % path
+        )
+        return 1
+
+    if image[HEADER_SIZE + 4:HEADER_SIZE + 12] == MAGIC:
+        sys.stderr.write(
+            "mksunxi: %s has a second eGON.EXE header at offset 32 (output of the old, "
+            "prepending mksunxi); rebuild the .bin from the .elf first\n" % path
+        )
+        return 1
+
+    if len(image) % SECTOR_SIZE:
+        image.extend(bytes(SECTOR_SIZE - len(image) % SECTOR_SIZE))
+
+    struct.pack_into("<I", image, 16, len(image))
+    struct.pack_into("<I", image, 12, CHECKSUM_STAMP)
+
+    checksum = sum(struct.unpack("<%dI" % (len(image) // 4), image)) & 0xFFFFFFFF
+    struct.pack_into("<I", image, 12, checksum)
+
+    with open(path, "wb") as f:
+        f.write(image)
+
+    print("mksunxi: %s size=%d checksum=0x%08x" % (path, len(image), checksum))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

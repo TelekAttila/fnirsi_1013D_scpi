@@ -1,0 +1,9 @@
+# Large or third-party content that is not our source
+backup/
+Fnirsi1013D/
+tools/
+.claude/
+
+# Build output
+**/build/
+**/dist/
