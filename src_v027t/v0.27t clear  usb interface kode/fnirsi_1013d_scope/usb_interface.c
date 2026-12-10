@@ -1717,9 +1717,13 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 usb_CDC_send_text("#OK,");
                 usb_CDC_send_text(&rx_buffer[6]);
                 usb_CDC_send_text("\n");
+                usb_CDC_in_ep_callback();
             }
             else if (my_strcasecmp(rx_buffer, "#INFO") == 0)
+            {
                 usb_CDC_send_text("#OK,1013D\n");
+                usb_CDC_in_ep_callback();
+            }
             else if (my_strcasecmp(rx_buffer, "#RUN") == 0)
             {
                 scopesettings.runstate = 1;
@@ -1883,9 +1887,13 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                         usb_CDC_send_data((uint8*)",", 1);
                 }
                 usb_CDC_send_data((uint8*)"\n", 1);
+                usb_CDC_in_ep_callback();
             }
             else
+            {
                 usb_CDC_send_text("#ERR,UNKNOWN\n");
+                usb_CDC_in_ep_callback();
+            }
         }
         else if (rx_index < RX_BUFFER_SIZE - 1)
         {
