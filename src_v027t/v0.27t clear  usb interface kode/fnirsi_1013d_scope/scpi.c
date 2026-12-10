@@ -563,7 +563,7 @@ typedef void (*SCPIHANDLER)(uint32 suffix, uint8 query, const char *arg);
 
 static void scpi_idn(uint32 suffix, uint8 query, const char *arg)
 {
-  if(query) scpi_reply(scpi_rigol_identity ? "RIGOL TECHNOLOGIES,DS1052E,DS1ET000000001,00.04.02.01.00" : "FNIRSI,1013D,0,0.27t");
+  if(query) scpi_reply(scpi_rigol_identity ? "RIGOL TECHNOLOGIES,DS1052E,DS1ET000000001,00.04.02.01.00" : "FNIRSI,1013D,0," VERSION_STRING_FULL);
     else scpi_set_error(SCPI_ERR_UNDEFINED_HDR);
 }
 

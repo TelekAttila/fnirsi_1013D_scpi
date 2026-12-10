@@ -18,8 +18,16 @@
 
 #define VERSION_STRING             "v0.27t" //
 
+//Marks this fork: Atlan v0.27t plus the USB remote control (SCPI and '#' commands). The number
+//is the version of that remote control interface; raise it when commands change. It is shown
+//under the version on the screen and after it in the SCPI *IDN? reply. Kept apart from
+//VERSION_STRING because the first 7 bytes of that one are also written into saved waveform files.
+#define VERSION_SUFFIX             "SCPI1"
+#define VERSION_STRING_FULL        VERSION_STRING " " VERSION_SUFFIX
+
 #define VERSION_STRING_XPOS             698//690//681     //690 
-#define VERSION_STRING_YPOS              24
+#define VERSION_STRING_YPOS              21
+#define VERSION_SUFFIX_YPOS              32    //Second line, under the version
 
 //----------------------------------------------------------------------------------------------------------------------------------
 //Defines

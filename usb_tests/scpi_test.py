@@ -81,7 +81,7 @@ def main():
     try:
         scope.write("*CLS")
         identity = scope.query("*IDN?")
-        check("*IDN?", identity.startswith("FNIRSI,1013D"), identity)
+        check("*IDN?", identity.startswith("FNIRSI,1013D,") and " SCPI" in identity, identity)
         check("*OPC?", scope.query("*OPC?") == "1", "")
 
         for channel in (1, 2):

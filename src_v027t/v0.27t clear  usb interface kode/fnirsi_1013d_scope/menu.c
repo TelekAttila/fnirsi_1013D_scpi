@@ -88,6 +88,7 @@ void scope_setup_main_screen(void)
   display_set_fg_color(WHITE_COLOR);
   display_set_font(&font_2);
   display_text(VERSION_STRING_XPOS, VERSION_STRING_YPOS, VERSION_STRING+1);
+  display_text(VERSION_STRING_XPOS, VERSION_SUFFIX_YPOS, VERSION_SUFFIX);
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
@@ -7067,7 +7068,7 @@ void scope_open_diagnostic_view(void)
   //Display the text with the green color
   display_set_fg_color(GREEN_COLOR);
   display_set_font(&font_3);
-  display_text(a, 20, VERSION_STRING);  //c//460      //Show version information 
+  display_text(a, 20, VERSION_STRING_FULL);  //c//460      //Show version information 
   
   //Display the temperature with darkgreen color
   //display_set_font(&font_3);
