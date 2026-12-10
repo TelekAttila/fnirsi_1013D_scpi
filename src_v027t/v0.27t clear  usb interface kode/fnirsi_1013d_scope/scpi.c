@@ -16,6 +16,7 @@
 //   :TRIGger:EDGe:SOURce  :SLOPe  :LEVel                             (set and query)
 //   :WAVeform:SOURce  :MODE  :FORMat  :POINts?  :PREamble?  :DATA?
 //   :WAVeform:XINCrement?  :XORigin?  :XREFerence?  :YINCrement?  :YORigin?  :YREFerence?
+//   :DISPlay:DATA?                                 (screenshot: a .bmp file as a binary block)
 //
 // A command that sets something sends no reply. Errors are kept for :SYSTem:ERRor?.
 //----------------------------------------------------------------------------------------------------------------------------------
@@ -935,6 +936,43 @@ static void scpi_wave_data(uint32 suffix, uint8 query, const char *arg)
   usb_CDC_in_ep_callback();
 }
 
+static void scpi_display_data(uint32 suffix, uint8 query, const char *arg)
+{
+  //Binary block holding a complete bitmap file (800 x 480, 16 bits per pixel), the same
+  //format the scope writes to the SD card. Any parameters (Rigol: color, invert, format) are ignored.
+  //The transmit ring buffer only drains in usb_CDC_in_ep_callback, so the picture goes out in pieces.
+  const uint32 chunk = 16384;
+  uint8  *frame = (uint8 *)maindisplaybuffer;
+  uint32  sent  = 0;
+  uint32  size;
+  char    header[12];
+
+  if(!query) return;
+
+  header[0] = '#';
+  header[1] = '9';
+  *scpi_put_uint(&header[2], PICTURE_FILE_SIZE, 9) = 0;
+
+  usb_CDC_send_text(header);
+  usb_CDC_send_data((uint8 *)bmpheader, PICTURE_HEADER_SIZE);
+  usb_CDC_in_ep_callback();
+
+  while(sent < PICTURE_DATA_SIZE)
+  {
+    size = PICTURE_DATA_SIZE - sent;
+
+    if(size > chunk) size = chunk;
+
+    usb_CDC_send_data(&frame[sent], size);
+    usb_CDC_in_ep_callback();
+
+    sent += size;
+  }
+
+  usb_CDC_send_text("\n");
+  usb_CDC_in_ep_callback();
+}
+
 //----------------------------------------------------------------------------------------------------------------------------------
 
 typedef struct
@@ -982,6 +1020,7 @@ static const SCPICOMMAND scpi_commands[] =
   { "WAVeform:YINCrement",     scpi_wave_yinc },
   { "WAVeform:YORigin",        scpi_wave_yor },
   { "WAVeform:YREFerence",     scpi_wave_yref },
+  { "DISPlay:DATA",            scpi_display_data },
 };
 
 //Run one command (no ';' in it)
