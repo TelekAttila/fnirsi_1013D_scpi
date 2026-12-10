@@ -63,6 +63,7 @@ OBJECTFILES= \
 	${OBJECTDIR}/power_and_battery.o \
 	${OBJECTDIR}/ref_and_math.o \
 	${OBJECTDIR}/scope_functions.o \
+	${OBJECTDIR}/scpi.o \
 	${OBJECTDIR}/sd_card_interface.o \
 	${OBJECTDIR}/sin_cos_math.o \
 	${OBJECTDIR}/spi_control.o \
@@ -235,6 +236,11 @@ ${OBJECTDIR}/scope_functions.o: scope_functions.c
 	${MKDIR} -p ${OBJECTDIR}
 	${RM} "$@.d"
 	$(COMPILE.c) -g -MMD -MP -MF "$@.d" -o ${OBJECTDIR}/scope_functions.o scope_functions.c
+
+${OBJECTDIR}/scpi.o: scpi.c
+	${MKDIR} -p ${OBJECTDIR}
+	${RM} "$@.d"
+	$(COMPILE.c) -g -MMD -MP -MF "$@.d" -o ${OBJECTDIR}/scpi.o scpi.c
 
 ${OBJECTDIR}/sd_card_interface.o: sd_card_interface.c
 	${MKDIR} -p ${OBJECTDIR}

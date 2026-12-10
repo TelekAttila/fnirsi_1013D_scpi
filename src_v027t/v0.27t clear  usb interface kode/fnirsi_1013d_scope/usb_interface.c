@@ -15,6 +15,7 @@
 #include "scope_functions.h"
 #include "statemachine.h"
 #include "touchpanel.h"
+#include "scpi.h"
 
 #include <string.h>
 
@@ -31,8 +32,15 @@ uint8  current_speed = USB_SPEED_UNKNOWN;
 uint32 usb_connect = 0;
 int32  usb_ep0_state = EP0_IDLE;
 
-uint8 bufferCDC[64]; //max is 512
-uint32 lenCDC = 0;
+//Bytes received on the CDC data endpoint. The interrupt handler puts them in (cdc_rx_head),
+//usb_CDC_receive_callback takes them out (cdc_rx_tail). A ring is needed because the PC can
+//send several command lines, each in its own packet, while one command is still being handled.
+#define CDC_RX_RING_SIZE   2048     //Power of two
+#define CDC_RX_PACKET_MAX   512     //Largest packet of the endpoint
+
+static uint8           cdc_rx_ring[CDC_RX_RING_SIZE];
+static volatile uint32 cdc_rx_head = 0;
+static volatile uint32 cdc_rx_tail = 0;
 
 extern volatile uint32 msc_state;
 
@@ -1420,10 +1428,30 @@ void usb_device_CDC_irq_handler(void)
       //-------------------------------
       //uint32 len = *USBC_REG_RXCOUNT; // počet prijatých bajtov
       //uint8 buffer[64]; //max is 512
-      lenCDC = *USBC_REG_RXCOUNT; // počet prijatých bajtov
+      static uint8 packet[CDC_RX_PACKET_MAX];
+      uint32 length = *USBC_REG_RXCOUNT;
+      uint32 index;
 
-      // Prečítaj dáta z FIFO
-      usb_read_from_fifo((void *)USBC_REG_EPFIFO2, bufferCDC, lenCDC);
+      if(length > CDC_RX_PACKET_MAX)
+      {
+        length = CDC_RX_PACKET_MAX;
+      }
+
+      //Read the packet from the FIFO and add it to the ring. Bytes that do not fit are dropped.
+      usb_read_from_fifo((void *)USBC_REG_EPFIFO2, packet, length);
+
+      for(index=0;index<length;index++)
+      {
+        uint32 next = (cdc_rx_head + 1) & (CDC_RX_RING_SIZE - 1);
+
+        if(next == cdc_rx_tail)
+        {
+          break;
+        }
+
+        cdc_rx_ring[cdc_rx_head] = packet[index];
+        cdc_rx_head = next;
+      }
       //usb_CDC_out_ep_callback(buffer, len);
       //usb_CDC_receive_callback(buffer, len); 
       
@@ -1514,7 +1542,7 @@ static void usb_CDC_send_decimal(uint32 value)
 
 //Set run (1) or stop (0) the way the on-screen RUN/STOP button does it, so the screen
 //shows the new state too. Returns 0 in waveform view mode, where that button does not exist.
-static uint8 usb_set_run_state(uint8 run)
+uint8 usb_set_run_state(uint8 run)
 {
     if (scopesettings.waveviewmode)
         return 0;
@@ -1537,6 +1565,34 @@ static uint8 usb_set_run_state(uint8 run)
 
         scope_run_stop_text();
     }
+
+    return 1;
+}
+
+//Switch a channel on or off. Same side effects as the touch handler: this does not gate the
+//FPGA front end directly, only reassigns the trigger source if needed.
+void usb_set_channel_enable(PCHANNELSETTINGS settings, uint8 enable)
+{
+    enable = (enable != 0);
+
+    if (settings->enable != enable)
+    {
+        settings->enable = enable;
+        fpga_swap_trigger_channel();
+        scope_calculate_trigger_vertical_position();
+    }
+}
+
+//Set the time per div index the way a tap on the screen does (scope_set_timebase): while
+//running the sample rate follows, while stopped only the displayed zoom changes. Only the
+//short time base (11 = 200ms/div .. 34 = 5ns/div) can be set; returns 0 for anything else.
+uint8 usb_set_time_base(uint32 index)
+{
+    if (index < 11 || index > 34 || scopesettings.waveviewmode)
+        return 0;
+
+    scopesettings.timeperdiv = (uint8)index;
+    scope_set_timebase();
 
     return 1;
 }
@@ -1617,32 +1673,25 @@ void usb_CDC_receive_callback(void)
       
     //Nothing received: leave at once. This function is also called from every touch panel
     //poll, so it must be cheap and must not change any display state when idle.
-    if (lenCDC == 0)
+    //Also leave when a command is already being handled further up the call stack (a command
+    //handler can end up in the touch panel poll): its parameters still point into rx_buffer.
+    static uint8 handling = 0;
+
+    if (handling || (cdc_rx_head == cdc_rx_tail))
         return;
+
+    handling = 1;
 
     *USBC_REG_INTTXE &= ~USBC_INTTX_FLAG_EP2;
     *USBC_REG_INTTX = USBC_INTTX_FLAG_EP2;
     
 
-    //Take the received packet over from the interrupt handler and mark it as consumed.
-    //Without this the same packet was parsed again on every pass of the main loop, so a
-    //single command was answered over and over until the next packet arrived. The EP2
-    //receive interrupt is masked while copying so the handler cannot refill the buffer
-    //halfway through.
-    uint8  rx_packet[sizeof(bufferCDC)];
-    uint32 rx_packet_len;
-    uint16 rx_irq_was_enabled = *USBC_REG_INTRXE & USBC_INTRX_FLAG_EP2;
-
-    *USBC_REG_INTRXE &= ~USBC_INTRX_FLAG_EP2;
-    rx_packet_len = lenCDC;
-    if (rx_packet_len > sizeof(rx_packet)) rx_packet_len = sizeof(rx_packet);
-    memcpy(rx_packet, bufferCDC, rx_packet_len);
-    lenCDC = 0;
-    *USBC_REG_INTRXE |= rx_irq_was_enabled;
-
-    for (uint32 i = 0; i < rx_packet_len; i++)
+    //Handle everything received so far, one byte at a time, also what arrives meanwhile
+    while (cdc_rx_tail != cdc_rx_head)
     {
-        char c = rx_packet[i];
+        char c = (char)cdc_rx_ring[cdc_rx_tail];
+
+        cdc_rx_tail = (cdc_rx_tail + 1) & (CDC_RX_RING_SIZE - 1);
 
         if (c == '\n' || c == '\r')
         {
@@ -1651,6 +1700,17 @@ void usb_CDC_receive_callback(void)
 
             //A complete command line from the PC proves this build can be reached over USB
             dev_session_confirm();
+
+            //An empty line (the second half of a CR LF line end) is not a command
+            if (rx_buffer[0] == 0)
+                continue;
+
+            //Everything that is not one of the '#' commands below is SCPI
+            if (rx_buffer[0] != '#')
+            {
+                scpi_execute(rx_buffer);
+                continue;
+            }
 
             //if (!first_command_received)
             //{
@@ -1842,11 +1902,9 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
             }
             else if (strncmp(rx_buffer, "#SET,TIME,", 10) == 0)
             {
-                uint32 idx = usb_parse_uint(&rx_buffer[10]);
-                if (idx > 23) idx = 23;   //table has settings 0 (200mS/div) .. 23 (5nS/div)
-                scopesettings.timeperdiv = (uint8)idx;
-                fpga_set_time_base(scopesettings.timeperdiv);
-                usb_CDC_send_text("#OK,SET\n");
+                //Index into time_div_texts: 11 (200ms/div) .. 34 (5ns/div)
+                if (usb_set_time_base(usb_parse_uint(&rx_buffer[10]))) usb_CDC_send_text("#OK,SET\n");
+                else                                                   usb_CDC_send_text("#ERR,RANGE\n");
                 usb_CDC_in_ep_callback();
             }
             else if (strncmp(rx_buffer, "#SET,VDIV,", 10) == 0)
@@ -1937,14 +1995,7 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 uint8 newval = (usb_parse_uint(p) != 0);
 
                 PCHANNELSETTINGS settings = (ch == 2) ? &scopesettings.channel2 : &scopesettings.channel1;
-                if (settings->enable != newval)
-                {
-                    //Same side effects as the touch handler: this does not gate the FPGA
-                    //front end directly, only reassigns the trigger source if needed
-                    settings->enable = newval;
-                    fpga_swap_trigger_channel();
-                    scope_calculate_trigger_vertical_position();
-                }
+                usb_set_channel_enable(settings, newval);
                 usb_CDC_send_text("#OK,SET\n");
                 usb_CDC_in_ep_callback();
             }
@@ -2178,6 +2229,8 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
         }
     }
     *USBC_REG_INTTXE |= USBC_INTTX_FLAG_EP2;
+
+    handling = 0;
 
     //usb_CDC_in_ep_callback();
 }
