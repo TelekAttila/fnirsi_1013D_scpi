@@ -47,8 +47,9 @@ def set_and_restore(scope, command, candidates):
           "before=%s set=%s after=%s restored=%s" % (original, value, after, restored))
 
 
-def waveform(scope, channel):
+def waveform(scope, channel, mode, expected_points):
     scope.write(":WAV:SOUR CHAN%d" % channel)
+    scope.write(":WAV:MODE %s" % mode)
     preamble = [float(x) for x in scope.query(":WAV:PRE?").split(",")]
     points, xinc, xorigin, yinc, yorigin, yref = (
         int(preamble[2]), preamble[4], preamble[5], preamble[7], preamble[8], preamble[9])
@@ -60,9 +61,9 @@ def waveform(scope, channel):
     rising = [times[i] for i in range(1, len(volts)) if volts[i - 1] < middle <= volts[i]]
     frequency = (len(rising) - 1) / (rising[-1] - rising[0]) if len(rising) > 2 else 0.0
 
-    check("CH%d waveform" % channel, len(raw) == points and points > 0,
-          "%d points, dt %.3g s, raw %d..%d, Vmin %.4g Vmax %.4g Vpp %.4g, frequency %.1f Hz" % (
-              len(raw), xinc, min(raw), max(raw), min(volts), max(volts), max(volts) - min(volts), frequency))
+    check("CH%d waveform %s" % (channel, mode), len(raw) == points == expected_points,
+          "%d points, t0 %.4g s, dt %.3g s, raw %d..%d, Vmin %.4g Vmax %.4g Vpp %.4g, frequency %.1f Hz" % (
+              len(raw), xorigin, xinc, min(raw), max(raw), min(volts), max(volts), max(volts) - min(volts), frequency))
 
 
 def main():
@@ -111,8 +112,19 @@ def main():
         time.sleep(1.5)
         scope.write(":STOP")
         check(":STOP", scope.query(":TRIG:STAT?") == "STOP", "")
-        waveform(scope, 1)
-        waveform(scope, 2)
+        depth = int(scope.query(":ACQ:MDEP?"))
+        waveform(scope, 1, "RAW", depth)
+        waveform(scope, 2, "RAW", depth)
+        waveform(scope, 1, "NORM", 1200)
+
+        # A range of points, the way sigrok asks for them
+        scope.write(":WAV:STAR 101")
+        scope.write(":WAV:STOP 300")
+        part = scope.query_binary_values(":WAV:DATA?", datatype="B", container=list)
+        scope.write(":WAV:STAR 1")
+        scope.write(":WAV:STOP 1200")
+        whole = scope.query_binary_values(":WAV:DATA?", datatype="B", container=list)
+        check(":WAV:STARt/:STOP", part == whole[100:300], "%d points, equal to points 101..300 of the %d" % (len(part), len(whole)))
         scope.write(":RUN")
         check(":RUN", scope.query(":TRIG:STAT?") != "STOP", "")
         no_error(scope, "waveform")

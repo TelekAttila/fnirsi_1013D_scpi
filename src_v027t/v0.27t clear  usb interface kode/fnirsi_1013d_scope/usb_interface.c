@@ -2103,6 +2103,13 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 usb_CDC_send_text("#END\n");
                 usb_CDC_in_ep_callback();
             }
+            else if (my_strcasecmp(rx_buffer, "#IDN,RIGOL") == 0 || my_strcasecmp(rx_buffer, "#IDN,FNIRSI") == 0)
+            {
+                //What the SCPI *IDN? query answers until the next start (see scpi.h)
+                scpi_set_rigol_identity(my_strcasecmp(rx_buffer, "#IDN,RIGOL") == 0);
+                usb_CDC_send_text("#OK,IDN\n");
+                usb_CDC_in_ep_callback();
+            }
             else if (strncmp(rx_buffer, "#TOUCH,", 7) == 0)
             {
                 //#TOUCH,x,y[,ms]: touch the screen at pixel x,y for ms milliseconds

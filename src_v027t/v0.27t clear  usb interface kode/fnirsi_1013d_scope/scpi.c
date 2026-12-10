@@ -14,7 +14,9 @@
 //   :ACQuire:SRATe?  :ACQuire:MDEPth?
 //   :TRIGger:MODE?  :TRIGger:STATus?  :TRIGger:SWEep
 //   :TRIGger:EDGe:SOURce  :SLOPe  :LEVel                             (set and query)
-//   :WAVeform:SOURce  :MODE  :FORMat  :POINts?  :PREamble?  :DATA?
+//   :WAVeform:SOURce  :MODE  :FORMat  :POINts?  :PREamble?  :DATA?  :STARt  :STOP
+//       MODE NORMal (default): up to 1200 samples starting at the left edge of the screen
+//       MODE RAW: the whole capture buffer
 //   :WAVeform:XINCrement?  :XORigin?  :XREFerence?  :YINCrement?  :YORigin?  :YREFerence?
 //   :DISPlay:DATA?                                 (screenshot: a .bmp file as a binary block)
 //
@@ -50,6 +52,27 @@ void  set_trigger_mode(uint32 mode);
 
 //Only the first error since the last :SYSTem:ERRor? or *CLS is kept
 static int32 scpi_error = SCPI_ERR_NONE;
+
+//1 while the scope presents itself as a Rigol DS1052E (see scpi.h)
+static uint8 scpi_rigol_identity = 0;
+
+//Points and vertical steps per division of a DS1052E waveform (:WAVeform:DATA? as a Rigol)
+#define SCPI_RIGOL_POINTS          600
+#define SCPI_RIGOL_STEPS_PER_DIV   25.6
+
+//:WAVeform:MODE: 0 NORMal (the part on screen), 1 RAW (the whole capture buffer)
+static uint8 scpi_wave_raw = 0;
+
+//:WAVeform:STARt and :STOP, first and last point :WAVeform:DATA? sends, counted from 1 within
+//the points of the mode. Stop 0 stands for the last point.
+static uint32 scpi_wave_start = 1;
+static uint32 scpi_wave_stop  = 0;
+
+//volts = (sample - YORigin - YREFerence) * YINCrement
+#define SCPI_WAVE_YREFERENCE   128
+
+//Points of a NORMal mode waveform, as on the Rigol scopes this command set comes from
+#define SCPI_NORMAL_POINTS   1200
 
 //Channel :WAVeform:DATA? and :WAVeform:PREamble? refer to (1 or 2)
 static uint8 scpi_wave_source = 1;
@@ -493,6 +516,41 @@ static uint32 scpi_sample_count(void)
   return((count > MAX_SAMPLE_BUFFER_SIZE) ? MAX_SAMPLE_BUFFER_SIZE : count);
 }
 
+//The part of the capture buffer the waveform commands work on in the current mode
+static void scpi_wave_window(uint32 *first, uint32 *count)
+{
+  uint32 total = scpi_sample_count();
+  double pixelspersample;
+  int32  start;
+
+  *first = 0;
+  *count = total;
+
+  if(scpi_wave_raw || (total <= SCPI_NORMAL_POINTS))
+  {
+    return;
+  }
+
+  //Same relation between samples and screen x positions as scope_display_trace_data uses: the
+  //trigger sample is drawn at triggerhorizontalposition, the trace area starts at x position 3
+  pixelspersample = ((double)PIXELS_PER_DIV * frequency_per_div[scopesettings.timeperdiv]) / sample_rate[scopesettings.samplerate];
+
+  start = (int32)disp_trigger_index - (int32)((scopesettings.triggerhorizontalposition - 3) / pixelspersample);
+
+  if(start < 0)
+  {
+    start = 0;
+  }
+
+  if(start > (int32)(total - SCPI_NORMAL_POINTS))
+  {
+    start = (int32)(total - SCPI_NORMAL_POINTS);
+  }
+
+  *first = (uint32)start;
+  *count = SCPI_NORMAL_POINTS;
+}
+
 static double scpi_abs(double value)
 {
   return((value < 0) ? -value : value);
@@ -505,7 +563,7 @@ typedef void (*SCPIHANDLER)(uint32 suffix, uint8 query, const char *arg);
 
 static void scpi_idn(uint32 suffix, uint8 query, const char *arg)
 {
-  if(query) scpi_reply("FNIRSI,1013D,0,0.27t");
+  if(query) scpi_reply(scpi_rigol_identity ? "RIGOL TECHNOLOGIES,DS1052E,DS1ET000000001,00.04.02.01.00" : "FNIRSI,1013D,0,0.27t");
     else scpi_set_error(SCPI_ERR_UNDEFINED_HDR);
 }
 
@@ -699,6 +757,39 @@ static void scpi_channel_invert(uint32 suffix, uint8 query, const char *arg)
   }
 }
 
+//The zero volt line is taken to be at the trace position (see scpi_trigger_level); the offset
+//is its distance from the middle of the screen (position 200), up is positive.
+static double scpi_channel_offset_volts(PCHANNELSETTINGS settings)
+{
+  return(((int32)settings->traceposition - 200) * scpi_volts_per_pixel(settings->magnification, settings->displayvoltperdiv));
+}
+
+static void scpi_channel_offset(uint32 suffix, uint8 query, const char *arg)
+{
+  //Query only
+  if(!scpi_check_channel(suffix)) return;
+
+  if(query) scpi_reply_float(scpi_channel_offset_volts(scpi_channel(suffix)));
+    else scpi_set_error(SCPI_ERR_SETTINGS);
+}
+
+static void scpi_timebase_offset(uint32 suffix, uint8 query, const char *arg)
+{
+  //Query only: time of the middle of the NORMal mode waveform relative to the trigger point
+  uint32 first;
+  uint32 count;
+
+  if(query)
+  {
+    scpi_wave_window(&first, &count);
+    scpi_reply_float(((double)first + (count / 2.0) - (double)disp_trigger_index) / scpi_sample_rate());
+  }
+  else
+  {
+    scpi_set_error(SCPI_ERR_SETTINGS);
+  }
+}
+
 static void scpi_timebase_scale(uint32 suffix, uint8 query, const char *arg)
 {
   double value;
@@ -861,9 +952,70 @@ static void scpi_wave_source_cmd(uint32 suffix, uint8 query, const char *arg)
 
 static void scpi_wave_mode(uint32 suffix, uint8 query, const char *arg)
 {
-  //The capture buffer is all there is, so every mode gives the same data
-  if(query) scpi_reply("NORM");
-  else if(!(scpi_arg_is(arg, "NORMal") || scpi_arg_is(arg, "RAW") || scpi_arg_is(arg, "MAXimum"))) scpi_set_error(SCPI_ERR_ILLEGAL_VALUE);
+  uint8 raw;
+
+  if(query)
+  {
+    scpi_reply(scpi_wave_raw ? "RAW" : "NORM");
+    return;
+  }
+
+  if(scpi_arg_is(arg, "NORMal")) raw = 0;
+  else if(scpi_arg_is(arg, "RAW") || scpi_arg_is(arg, "MAXimum")) raw = 1;
+  else
+  {
+    scpi_set_error(SCPI_ERR_ILLEGAL_VALUE);
+    return;
+  }
+
+  //Another mode has other points, so the range of the old one is dropped
+  if(raw != scpi_wave_raw)
+  {
+    scpi_wave_raw   = raw;
+    scpi_wave_start = 1;
+    scpi_wave_stop  = 0;
+  }
+}
+
+static void scpi_wave_start_cmd(uint32 suffix, uint8 query, const char *arg)
+{
+  double value;
+
+  if(query) scpi_reply_int((int32)scpi_wave_start);
+  else if(scpi_parse_float(arg, &value) && (value >= 1) && (value <= MAX_SAMPLE_BUFFER_SIZE)) scpi_wave_start = (uint32)value;
+  else scpi_set_error(SCPI_ERR_OUT_OF_RANGE);
+}
+
+static void scpi_wave_stop_cmd(uint32 suffix, uint8 query, const char *arg)
+{
+  uint32 first;
+  uint32 count;
+  double value;
+
+  scpi_wave_window(&first, &count);
+
+  if(query) scpi_reply_int((int32)(scpi_wave_stop ? scpi_wave_stop : count));
+  else if(scpi_parse_float(arg, &value) && (value >= 1) && (value <= MAX_SAMPLE_BUFFER_SIZE)) scpi_wave_stop = (uint32)value;
+  else scpi_set_error(SCPI_ERR_OUT_OF_RANGE);
+}
+
+static void scpi_wave_status(uint32 suffix, uint8 query, const char *arg)
+{
+  //Reading the buffer never has to wait
+  char text[24] = "IDLE,";
+  uint32 first;
+  uint32 count;
+
+  if(!query) return;
+
+  scpi_wave_window(&first, &count);
+  *scpi_put_uint(&text[5], count, 1) = 0;
+  scpi_reply(text);
+}
+
+static void scpi_nothing(uint32 suffix, uint8 query, const char *arg)
+{
+  //Rigol commands PC software sends that have nothing to do here: accepted, no effect
 }
 
 static void scpi_wave_format(uint32 suffix, uint8 query, const char *arg)
@@ -873,18 +1025,35 @@ static void scpi_wave_format(uint32 suffix, uint8 query, const char *arg)
   else if(!scpi_arg_is(arg, "BYTE")) scpi_set_error(SCPI_ERR_ILLEGAL_VALUE);
 }
 
+static uint32 scpi_wave_point_count(void)
+{
+  uint32 first;
+  uint32 count;
+
+  scpi_wave_window(&first, &count);
+
+  return(count);
+}
+
 static void scpi_wave_points(uint32 suffix, uint8 query, const char *arg)
 {
-  if(query) scpi_reply_int((int32)scpi_sample_count());
+  if(query) scpi_reply_int((int32)scpi_wave_point_count());
 }
 
 //volts = (sample - YORigin - YREFerence) * YINCrement,  time = XORigin + index * XINCrement
 static double scpi_wave_xincrement(void) { return(1.0 / scpi_sample_rate()); }
-static double scpi_wave_xorigin(void)    { return(-(double)disp_trigger_index / scpi_sample_rate()); }
+static double scpi_wave_xorigin(void)
+{
+  uint32 first;
+  uint32 count;
+
+  //Time of the first point of the mode; zero is the trigger point
+  scpi_wave_window(&first, &count);
+
+  return(((double)first - (double)disp_trigger_index) / scpi_sample_rate());
+}
 static double scpi_wave_yincrement(void) { return(scpi_volts_per_sample(scpi_channel(scpi_wave_source))); }
 static int32  scpi_wave_yorigin(void)    { return(-scpi_sample_dc_shift(scpi_channel(scpi_wave_source))); }
-
-#define SCPI_WAVE_YREFERENCE   128
 
 static void scpi_wave_xinc(uint32 suffix, uint8 query, const char *arg) { if(query) scpi_reply_float(scpi_wave_xincrement()); }
 static void scpi_wave_xor(uint32 suffix, uint8 query, const char *arg)  { if(query) scpi_reply_float(scpi_wave_xorigin()); }
@@ -902,8 +1071,8 @@ static void scpi_wave_preamble(uint32 suffix, uint8 query, const char *arg)
   if(!query) return;
 
   *ptr++ = '0'; *ptr++ = ',';                                   //BYTE
-  *ptr++ = '0'; *ptr++ = ',';                                   //NORMal
-  ptr = scpi_put_uint(ptr, scpi_sample_count(), 1); *ptr++ = ',';
+  *ptr++ = scpi_wave_raw ? '2' : '0'; *ptr++ = ',';             //NORMal or RAW
+  ptr = scpi_put_uint(ptr, scpi_wave_point_count(), 1); *ptr++ = ',';
   *ptr++ = '1'; *ptr++ = ',';                                   //Not averaged
   ptr = scpi_put_float(ptr, scpi_wave_xincrement()); *ptr++ = ',';
   ptr = scpi_put_float(ptr, scpi_wave_xorigin());    *ptr++ = ',';
@@ -916,13 +1085,81 @@ static void scpi_wave_preamble(uint32 suffix, uint8 query, const char *arg)
   scpi_reply(text);
 }
 
+//:WAVeform:DATA? the way a Rigol DS1052E answers it, which is what sigrok's rigol-ds driver expects
+//of that model: a block of 600 points spread over the NORMal mode points, no line feed after it, and
+//  volts = (128 - byte) * (volts per division / 25.6) - channel offset
+static void scpi_wave_data_rigol(void)
+{
+  static uint8 points[SCPI_RIGOL_POINTS];
+
+  PCHANNELSETTINGS settings = scpi_channel(scpi_wave_source);
+  double voltspersample = scpi_volts_per_sample(settings);
+  double stepspervolt   = SCPI_RIGOL_STEPS_PER_DIV / scpi_volts_per_div(settings, settings->displayvoltperdiv);
+  double offset         = scpi_channel_offset_volts(settings);
+  int32  shift          = scpi_sample_dc_shift(settings) - SCPI_WAVE_YREFERENCE;
+  uint8  wasraw         = scpi_wave_raw;
+  uint32 first;
+  uint32 count;
+  uint32 index;
+  double value;
+
+  scpi_wave_raw = 0;
+  scpi_wave_window(&first, &count);
+  scpi_wave_raw = wasraw;
+
+  for(index=0;index<SCPI_RIGOL_POINTS;index++)
+  {
+    value = ((int32)settings->tracebuffer[first + ((index * count) / SCPI_RIGOL_POINTS)] + shift) * voltspersample;
+    value = 128.0 - ((value + offset) * stepspervolt);
+
+    if(value < 0.0)   value = 0.0;
+    if(value > 255.0) value = 255.0;
+
+    points[index] = (uint8)(value + 0.5);
+  }
+
+  usb_CDC_send_text("#800000600");
+  usb_CDC_send_data(points, SCPI_RIGOL_POINTS);
+  usb_CDC_in_ep_callback();
+}
+
 static void scpi_wave_data(uint32 suffix, uint8 query, const char *arg)
 {
   //Binary block: "#9" + nine digit byte count + the raw samples + line feed
   char   header[12];
-  uint32 count = scpi_sample_count();
+  uint32 first;
+  uint32 count;
+  uint32 stop;
 
   if(!query) return;
+
+  //The channel can be named in the query itself (:WAVeform:DATA? CHANnel2)
+  if(scpi_arg_is(arg, "CHANnel1")) scpi_wave_source = 1;
+  else if(scpi_arg_is(arg, "CHANnel2")) scpi_wave_source = 2;
+
+  if(scpi_rigol_identity)
+  {
+    scpi_wave_data_rigol();
+    return;
+  }
+
+  //Narrow the points of the mode down to the STARt..STOP range
+  scpi_wave_window(&first, &count);
+
+  stop = (scpi_wave_stop && (scpi_wave_stop < count)) ? scpi_wave_stop : count;
+
+  if(scpi_wave_start > stop)
+  {
+    //Nothing in the range: an empty block, so that the PC does not wait for data
+    scpi_set_error(SCPI_ERR_OUT_OF_RANGE);
+    first += stop;
+    count  = 0;
+  }
+  else
+  {
+    first += scpi_wave_start - 1;
+    count  = stop - scpi_wave_start + 1;
+  }
 
   header[0] = '#';
   header[1] = '9';
@@ -930,7 +1167,7 @@ static void scpi_wave_data(uint32 suffix, uint8 query, const char *arg)
 
   usb_CDC_send_text(header);
   usb_CDC_in_ep_callback();
-  usb_CDC_send_data(scpi_channel(scpi_wave_source)->tracebuffer, count);
+  usb_CDC_send_data(&scpi_channel(scpi_wave_source)->tracebuffer[first], count);
   usb_CDC_in_ep_callback();
   usb_CDC_send_text("\n");
   usb_CDC_in_ep_callback();
@@ -979,27 +1216,31 @@ typedef struct
 {
   const char  *pattern;
   SCPIHANDLER  handler;
+  uint8        noparameter;      //1 for a command that is an action and takes no parameter
 } SCPICOMMAND;
 
 static const SCPICOMMAND scpi_commands[] =
 {
   { "*IDN",                    scpi_idn },
   { "*OPC",                    scpi_opc },
-  { "*CLS",                    scpi_cls },
+  { "*CLS",                    scpi_cls, 1 },
   { "*ESR",                    scpi_zero },
   { "*STB",                    scpi_zero },
   { "SYSTem:ERRor",            scpi_system_error },
   { "SYSTem:ERRor:NEXT",       scpi_system_error },
-  { "RUN",                     scpi_run },
-  { "STOP",                    scpi_stop },
-  { "SINGle",                  scpi_single },
+  { "RUN",                     scpi_run, 1 },
+  { "STOP",                    scpi_stop, 1 },
+  { "SINGle",                  scpi_single, 1 },
   { "CHANnel#:DISPlay",        scpi_channel_display },
   { "CHANnel#:COUPling",       scpi_channel_coupling },
   { "CHANnel#:SCALe",          scpi_channel_scale },
   { "CHANnel#:PROBe",          scpi_channel_probe },
   { "CHANnel#:INVert",         scpi_channel_invert },
+  { "CHANnel#:OFFSet",         scpi_channel_offset },
   { "TIMebase:SCALe",          scpi_timebase_scale },
   { "TIMebase:MAIN:SCALe",     scpi_timebase_scale },
+  { "TIMebase:OFFSet",         scpi_timebase_offset },
+  { "TIMebase:MAIN:OFFSet",    scpi_timebase_offset },
   { "ACQuire:SRATe",           scpi_acquire_srate },
   { "ACQuire:MDEPth",          scpi_acquire_mdepth },
   { "TRIGger:MODE",            scpi_trigger_mode },
@@ -1012,6 +1253,15 @@ static const SCPICOMMAND scpi_commands[] =
   { "WAVeform:MODE",           scpi_wave_mode },
   { "WAVeform:FORMat",         scpi_wave_format },
   { "WAVeform:POINts",         scpi_wave_points },
+  { "WAVeform:POINts:MODE",    scpi_wave_mode },
+  { "WAVeform:STARt",          scpi_wave_start_cmd },
+  { "WAVeform:STOP",           scpi_wave_stop_cmd },
+  { "WAVeform:STATus",         scpi_wave_status },
+  { "WAVeform:BEGin",          scpi_nothing, 1 },
+  { "WAVeform:END",            scpi_nothing, 1 },
+  { "WAVeform:RESet",          scpi_nothing, 1 },
+  { "ACQuire:MEMDepth",        scpi_nothing },       //Rigol DS1000E: NORMal or LONG memory
+  { "KEY:LOCK",                scpi_nothing },       //Rigol DS1000E: lock the front panel keys
   { "WAVeform:PREamble",       scpi_wave_preamble },
   { "WAVeform:DATA",           scpi_wave_data },
   { "WAVeform:XINCrement",     scpi_wave_xinc },
@@ -1053,8 +1303,7 @@ static void scpi_execute_one(const char *text)
       while((*rest == ' ') || (*rest == '\t')) rest++;
 
       //A setting command needs its parameter, except the ones that are an action by themselves
-      if(!query && (*rest == 0) && (scpi_commands[index].handler != scpi_run) && (scpi_commands[index].handler != scpi_stop) &&
-         (scpi_commands[index].handler != scpi_single) && (scpi_commands[index].handler != scpi_cls))
+      if(!query && (*rest == 0) && !scpi_commands[index].noparameter)
       {
         scpi_set_error(SCPI_ERR_MISSING_PARAM);
         return;
@@ -1066,6 +1315,13 @@ static void scpi_execute_one(const char *text)
   }
 
   scpi_set_error(SCPI_ERR_UNDEFINED_HDR);
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
+void scpi_set_rigol_identity(uint8 rigol)
+{
+  scpi_rigol_identity = (rigol != 0);
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
