@@ -40,6 +40,9 @@ void tp_i2c_setup(void);
 
 void tp_i2c_read_status(void);
 
+//Make the firmware see a touch at the given screen position for the given time ("#TOUCH" USB command)
+void tp_simulate_touch(uint32 x, uint32 y, uint32 milliseconds);
+
 void tp_i2c_wait_for_touch_release(void);
 
 void tp_i2c_send_data(uint8 adr_dev, uint16 reg_addr, uint8 *buffer, uint32 size);

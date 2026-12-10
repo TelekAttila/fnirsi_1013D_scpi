@@ -14,6 +14,7 @@
 #include "fpga_control.h"
 #include "scope_functions.h"
 #include "statemachine.h"
+#include "touchpanel.h"
 
 #include <string.h>
 
@@ -1523,9 +1524,11 @@ void usb_CDC_receive_callback(void)
       //usb_CDC_out_ep_callback(buffer, len);
       //usb_CDC_receive_callback(buffer, len); 
       
-    display_set_font(&font_2);
-    display_set_fg_color(WHITE_COLOR);
-    
+    //Nothing received: leave at once. This function is also called from every touch panel
+    //poll, so it must be cheap and must not change any display state when idle.
+    if (lenCDC == 0)
+        return;
+
     *USBC_REG_INTTXE &= ~USBC_INTTX_FLAG_EP2;
     *USBC_REG_INTTX = USBC_INTTX_FLAG_EP2;
     
@@ -1860,6 +1863,33 @@ else if (strncmp(rx_buffer, "#WAV2,2", 7) == 0)
                 usb_CDC_send_text(",CH2VDIV=");   usb_CDC_send_decimal(scopesettings.channel2.displayvoltperdiv);
                 usb_CDC_send_text("\n");
                 usb_CDC_in_ep_callback();
+            }
+            else if (strncmp(rx_buffer, "#TOUCH,", 7) == 0)
+            {
+                //#TOUCH,x,y[,ms]: touch the screen at pixel x,y for ms milliseconds
+                //(default 100, at most 5000), then release. The reply is sent at once;
+                //the firmware acts on the touch as it would on a finger.
+                const char *p = &rx_buffer[7];
+                uint32 x = usb_parse_uint(p);
+                p = usb_skip_to_next_arg(p);
+                uint32 y = usb_parse_uint(p);
+                p = usb_skip_to_next_arg(p);
+                uint32 ms = (*p) ? usb_parse_uint(p) : 100;
+
+                if (x > 799 || y > 479)
+                {
+                    usb_CDC_send_text("#ERR,RANGE\n");
+                    usb_CDC_in_ep_callback();
+                }
+                else
+                {
+                    if (ms == 0)   ms = 100;
+                    if (ms > 5000) ms = 5000;
+
+                    tp_simulate_touch(x, y, ms);
+                    usb_CDC_send_text("#OK,TOUCH\n");
+                    usb_CDC_in_ep_callback();
+                }
             }
             else if (my_strcasecmp(rx_buffer, "#SCREEN") == 0)
             {
