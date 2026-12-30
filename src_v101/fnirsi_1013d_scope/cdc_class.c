@@ -421,7 +421,6 @@ void usb_CDC_in_ep_callback(void)
         // Clear under run flag and set TX ready
         *USBC_REG_TXCSR &= ~USBC_BP_TXCSR_D_UNDER_RUN;
         *USBC_REG_TXCSR |= USBC_BP_TXCSR_D_TX_READY;
-
     }
 
     *USBC_REG_EPIND = saved_epind;
