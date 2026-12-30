@@ -363,6 +363,13 @@ void usb_CDC_in_ep_callback(void)
 
 #define CDC_TX_TIMEOUT_MS   100
 
+//Remote control: the time limit in use. A PC program that asked for a large reply (screen picture,
+//waveform) may read it slower than this; remote_execute() raises the limit while it answers.
+uint32 usb_cdc_tx_timeout_ms = CDC_TX_TIMEOUT_MS;
+
+//Remote control: bytes dropped because the PC did not take them in time ("#TXSTAT")
+uint32 usb_cdc_tx_dropped = 0;
+
 void usb_CDC_in_ep_callback(void)
 {
     uint8  packet[512];
@@ -387,13 +394,14 @@ void usb_CDC_in_ep_callback(void)
         uint32 start = timer0_get_ticks();
         while (*USBC_REG_TXCSR & USBC_BP_TXCSR_D_TX_READY)
         {
-            if ((timer0_get_ticks() - start) > CDC_TX_TIMEOUT_MS)
+            if ((timer0_get_ticks() - start) > usb_cdc_tx_timeout_ms)
                 break;
         }
 
         if (*USBC_REG_TXCSR & USBC_BP_TXCSR_D_TX_READY)
         {
             // Host does not read: drop what is left
+            usb_cdc_tx_dropped += circular_buffer_used(usb_tx_in_idx, usb_tx_out_idx, sizeof(usb_tx));
             usb_tx_out_idx = usb_tx_in_idx;
             break;
         }

@@ -115,6 +115,9 @@ void scope_display_cursor_measurements(void);
 void scope_display_measurements(void);
 void scope_display_channel_measurements(PCHANNELSETTINGS settings, uint8 *measuresstate, uint32 xstart, uint32 color);
 
+extern int32  print_value_last_value;     //remote control: see scope_print_value
+extern uint32 print_value_last_scale;
+
 void scope_display_vmax(PCHANNELSETTINGS settings);
 void scope_display_vmin(PCHANNELSETTINGS settings);
 void scope_display_vavg(PCHANNELSETTINGS settings);

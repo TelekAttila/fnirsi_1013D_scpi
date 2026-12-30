@@ -144,6 +144,13 @@
 //With 0 only a leftover FEL boot choice is put back to 4 at start; the watchdog is never used.
 #define DEV_FEL_SESSION_GUARD           DEV_BUILD
 
+//Development builds: 1 keeps settings on the SD card that this version cannot read (another firmware
+//version wrote them) instead of replacing them with defaults at start. A build loaded over FEL runs
+//beside the firmware installed on the card, and that one would lose its settings, also its USB serial
+//mode, and could then not be reached from the PC any more. Switching the scope off with the power
+//button still saves the settings of the running build.
+#define DEV_KEEP_FOREIGN_SETTINGS       DEV_BUILD
+
 //Test aid for the guard above: 1 makes the build hang on purpose right after the SD card
 //is mounted. Must be 0 in any build that is meant to run.
 #define DEV_TEST_HANG_AT_START          0

@@ -7066,9 +7066,17 @@ void scope_display_voltage16(PCHANNELSETTINGS settings, int32 value16)
 
 //----------------------------------------------------------------------------------------------------------------------------------
 
+//Remote control: the number behind the last text made by scope_print_value, before it is cut to three digits.
+//The number is value * 0.01 * 1000^(scale - 4), see magnitude_scaler.
+int32  print_value_last_value = 0;
+uint32 print_value_last_scale = 0;
+
 void scope_print_value(char *buffer, int32 value, uint32 scale, char *header, char *sign)
 {
   uint32 negative = 0;
+
+  print_value_last_value = value;
+  print_value_last_scale = scale;
   
   //Copy the header into the string buffer
   buffer = strcpy(buffer, header);
@@ -12767,8 +12775,12 @@ void scope_restore_config_data(void)
     //Load a default set on failure
     scope_reset_config_data();
     
+#if DEV_KEEP_FOREIGN_SETTINGS
+    //Development build: the settings on the card are left alone (see variables.h)
+#else
     //Save it to the SD card
     scope_save_configuration_data();
+#endif
   }
 }
 

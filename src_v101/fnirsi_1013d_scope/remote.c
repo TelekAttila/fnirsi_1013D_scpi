@@ -39,6 +39,12 @@
 //1 when the sector buffer may be written to this card sector
 static uint8 usb_firmware_sector_allowed(uint32 sector)
 {
+#if DEV_BUILD
+    //Development build: the settings sector too, to put back the settings of the firmware on the card
+    if (sector == SETTINGS_SECTOR)
+        return 1;
+#endif
+
     if (sector >= FIRMWARE_AREA_FIRST_SECTOR && sector <= FIRMWARE_AREA_LAST_SECTOR)
         return 1;
 
@@ -272,17 +278,34 @@ uint8 remote_is_command(const char *line)
 
 //----------------------------------------------------------------------------------------------------------------------------------
 
+static void remote_execute_line(char *rx_buffer);
+
+//How long the PC may take to read one packet of a reply. The firmware's own limit (100 ms) is for
+//text nobody asked for; a program that just sent a command is there, but may read a large reply slowly.
+#define REMOTE_TX_TIMEOUT_MS   3000
+
 void remote_execute(char *rx_buffer)
 {
+    uint32 saved_timeout = usb_cdc_tx_timeout_ms;
+
     //A complete command line from the PC proves this build can be reached over USB
     dev_session_confirm();
 
-    //Everything that is not one of the '#' commands below is SCPI
+    usb_cdc_tx_timeout_ms = REMOTE_TX_TIMEOUT_MS;
+
+    //Everything that is not one of the '#' commands is SCPI
     if (rx_buffer[0] != '#')
-    {
         scpi_execute(rx_buffer);
-        return;
-    }
+    else
+        remote_execute_line(rx_buffer);
+
+    usb_cdc_tx_timeout_ms = saved_timeout;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
+static void remote_execute_line(char *rx_buffer)
+{
 
     if (0)
     {
@@ -738,6 +761,14 @@ void remote_execute(char *rx_buffer)
             usb_CDC_send_text("\n");
         }
 
+        usb_CDC_in_ep_callback();
+    }
+    else if (my_strcasecmp(rx_buffer, "#TXSTAT") == 0)
+    {
+        //Diagnostics: bytes of replies that were dropped since the start because the PC did not read them
+        usb_CDC_send_text("#OK,TXSTAT,DROPPED=");
+        usb_CDC_send_decimal(usb_cdc_tx_dropped);
+        usb_CDC_send_text("\n");
         usb_CDC_in_ep_callback();
     }
     else if (my_strcasecmp(rx_buffer, "#SAVE") == 0)

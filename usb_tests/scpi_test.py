@@ -64,6 +64,43 @@ def waveform(scope, channel, mode, expected_points):
     check("CH%d waveform %s" % (channel, mode), len(raw) == points == expected_points,
           "%d points, t0 %.4g s, dt %.3g s, raw %d..%d, Vmin %.4g Vmax %.4g Vpp %.4g, frequency %.1f Hz" % (
               len(raw), xorigin, xinc, min(raw), max(raw), min(volts), max(volts), max(volts) - min(volts), frequency))
+    return volts, yinc, frequency
+
+
+MEASURE_ITEMS = ("VMAX", "VMIN", "VPP", "VAVG", "VRMS", "FREQ", "PER", "PWID", "NWID", "PDUT", "NDUT")
+INVALID = 9.9e37
+
+
+def measurements(scope, channel, volts, step, frequency):
+    """The scope's own measurements of a stopped capture, against the downloaded samples."""
+    source = "CHAN%d" % channel
+    values = {item: float(scope.query(":MEAS:ITEM? %s,%s" % (item, source))) for item in MEASURE_ITEMS}
+    text = ", ".join("%s %s" % (item, "-" if values[item] == INVALID else "%.4g" % values[item]) for item in MEASURE_ITEMS)
+
+    # The other spelling of the same query, and the source taken from :WAVeform:SOURce
+    scope.write(":WAV:SOUR %s" % source)
+    direct = [float(scope.query(":MEAS:%s? %s" % (item, source))) for item in MEASURE_ITEMS]
+    implied = float(scope.query(":MEASure:VPP?"))
+    forms = direct == [values[item] for item in MEASURE_ITEMS] and implied == values["VPP"]
+
+    # The scope measures with more bits than the 8 of a downloaded sample, so allow two sample steps
+    tolerance = 2.0 * abs(step)
+    voltages = (abs(values["VMAX"] - max(volts)) <= tolerance and abs(values["VMIN"] - min(volts)) <= tolerance
+                and abs(values["VPP"] - (values["VMAX"] - values["VMIN"])) <= tolerance
+                and values["VMIN"] - tolerance <= values["VAVG"] <= values["VMAX"] + tolerance)
+
+    if values["FREQ"] == INVALID:
+        timing = all(values[item] == INVALID for item in ("PER", "PWID", "NWID", "PDUT", "NDUT"))
+        timing_text = "no frequency (no signal), time items invalid too"
+    else:
+        timing = (abs(values["FREQ"] * values["PER"] - 1.0) < 0.02
+                  and abs(values["PWID"] + values["NWID"] - values["PER"]) < 0.02 * values["PER"]
+                  and abs(values["PDUT"] + values["NDUT"] - 1.0) < 0.02
+                  and (frequency == 0.0 or abs(values["FREQ"] - frequency) < 0.05 * frequency))
+        timing_text = "frequency from the samples %.1f Hz" % frequency
+
+    check("CH%d measurements" % channel, forms and voltages and timing,
+          "%s | both query forms equal: %s, voltages match the samples: %s, %s: %s" % (text, forms, voltages, timing_text, timing))
 
 
 def main():
@@ -113,8 +150,9 @@ def main():
         scope.write(":STOP")
         check(":STOP", scope.query(":TRIG:STAT?") == "STOP", "")
         depth = int(scope.query(":ACQ:MDEP?"))
-        waveform(scope, 1, "RAW", depth)
-        waveform(scope, 2, "RAW", depth)
+        for channel in (1, 2):
+            volts, step, frequency = waveform(scope, channel, "RAW", depth)
+            measurements(scope, channel, volts, step, frequency)
         waveform(scope, 1, "NORM", 1200)
 
         # A range of points, the way sigrok asks for them
@@ -128,6 +166,24 @@ def main():
         scope.write(":RUN")
         check(":RUN", scope.query(":TRIG:STAT?") != "STOP", "")
         no_error(scope, "waveform")
+
+        # Acquisition: averaging and record length
+        set_and_restore(scope, ":ACQ:TYPE", [("AVER", "AVER"), ("NORM", "NORM")])
+        set_and_restore(scope, ":ACQ:AVER", [("8", "8"), ("4", "4")])
+        scope.write(":ACQ:MDEP %d" % depth)
+        check(":ACQ:MDEP", int(scope.query(":ACQ:MDEP?")) == depth, "record length %d, unchanged when set to itself" % depth)
+        no_error(scope, "acquisition")
+        scope.write(":ACQ:MDEP 5000")
+        error = scope.query(":SYST:ERR?")
+        check("record length that does not exist", error.startswith("-222"), error)
+        scope.write(":CHAN2:DISP OFF")
+        off = scope.query(":MEAS:VPP? CHAN2")
+        scope.write(":CHAN2:DISP ON")
+        check("measurement on a channel that is off", float(off) == INVALID, off)
+        scope.write(":MEAS:ITEM? NOSUCH,CHAN1")
+        reply = scope.read()
+        error = scope.query(":SYST:ERR?")
+        check("unknown measurement item", float(reply) == INVALID and error.startswith("-224"), "%s  %s" % (reply, error))
 
         # Error reporting
         scope.write(":NOSUCH:COMMAND 1")

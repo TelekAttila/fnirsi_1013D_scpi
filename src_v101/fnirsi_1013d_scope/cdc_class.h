@@ -51,6 +51,8 @@ void usb_CDC_out_ep_callback(uint8 *data, int length);
 
 void usb_CDC_in_ep_callback(void);
 void usb_CDC_line_reset(void);              //v1.01m4: new start of the serial link: line state and unread bytes cleared
+extern uint32 usb_cdc_tx_dropped;           //remote control: bytes dropped, the PC did not take them in time
+extern uint32 usb_cdc_tx_timeout_ms;        //remote control: time limit for the PC to take a packet
 extern volatile uint32 usb_cdc_rx_reset_req; //v1.01m4: the main loop parser clears its line
 
 

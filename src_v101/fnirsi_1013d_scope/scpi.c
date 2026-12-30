@@ -3,7 +3,7 @@
 //
 // The command set is a subset of the Rigol DS1000Z programming manual, so that PC software
 // and scripts written for common bench scopes need little or no change. Every line that does
-// not start with '#' is handled here (the '#' commands in usb_interface.c stay as they are).
+// not start with '#' is handled here (the '#' commands are in remote.c).
 //
 // Supported (short or long form, any case, several commands on a line separated by ';',
 // each one written with its full path):
@@ -11,7 +11,9 @@
 //   :RUN  :STOP  :SINGle
 //   :CHANnel<n>:DISPlay  :COUPling  :SCALe  :PROBe  :INVert          (set and query)
 //   :TIMebase:SCALe  :TIMebase:MAIN:SCALe                            (set and query)
-//   :ACQuire:SRATe?  :ACQuire:MDEPth?
+//   :ACQuire:SRATe?  :ACQuire:MDEPth  :ACQuire:TYPE  :ACQuire:AVERages  (set and query)
+//   :MEASure:ITEM? <item>[,<source>]  and  :MEASure:<item>? [<source>]
+//       items: VMAX VMIN VPP VAVG VRMS FREQuency PERiod PWIDth NWIDth PDUTy NDUTy
 //   :TRIGger:MODE?  :TRIGger:STATus?  :TRIGger:SWEep
 //   :TRIGger:EDGe:SOURce  :SLOPe  :LEVel                             (set and query)
 //   :WAVeform:SOURce  :MODE  :FORMat  :POINts?  :PREamble?  :DATA?  :STARt  :STOP
@@ -30,10 +32,11 @@
 #include "scope_functions.h"
 #include "statemachine.h"
 #include "menu.h"
+#include "test.h"
 #include "scpi.h"
 
 //----------------------------------------------------------------------------------------------------------------------------------
-//Provided by usb_interface.c
+//Provided by remote.c and usb_interface.c
 
 void  usb_CDC_send_data(uint8 *data, uint32 length);
 uint8 usb_set_run_state(uint8 run);
@@ -831,10 +834,242 @@ static void scpi_acquire_srate(uint32 suffix, uint8 query, const char *arg)
   if(query) scpi_reply_float(scpi_sample_rate());
 }
 
+//Record length per channel. The choices are those of the ACQ menu (3000, 6000, 9000, 12000 and 15000 or 16000);
+//which of them exist depends on the FPGA, the original FNIRSI one holds 3000 only.
 static void scpi_acquire_mdepth(uint32 suffix, uint8 query, const char *arg)
 {
-  if(query) scpi_reply_int((int32)scpi_sample_count());
+  double value;
+  uint32 index;
+
+  if(query)
+  {
+    scpi_reply_int((int32)scpi_sample_count());
+    return;
+  }
+
+  if(!scpi_parse_float(arg, &value))
+  {
+    scpi_set_error(SCPI_ERR_ILLEGAL_VALUE);
+    return;
+  }
+
+  for(index=0;index<5;index++)
+  {
+    if((double)fpga_memory_choice(index) == value) break;
+  }
+
+  if((index == 5) || (fpga_memory_choice(index) > fpga_max_samples()))
+  {
+    scpi_set_error(SCPI_ERR_OUT_OF_RANGE);
+    return;
+  }
+
+  //The menu does not change it in the waveform viewer, and in roll mode it means something else
+  if(scopesettings.waveviewmode || scopesettings.long_mode)
+  {
+    scpi_set_error(SCPI_ERR_SETTINGS);
+    return;
+  }
+
+  //As the touch on the Memory column of the ACQ menu
+  scopesettings.samplecount = fpga_memory_choice(index);
+  fpgasettings.totalsamples = scopesettings.samplecount;
+  calculate_trigger_position_mem();
+  scope_acqusition_settings(0);
 }
+
+//Averaging: the firmware's average_mode is 0 off, 1..4 for 2, 4, 8 and 16 records
+static uint8 scpi_average_index = 1;
+
+static void scpi_set_average_mode(uint8 mode)
+{
+  //No averaging in roll mode, as in the ACQ menu
+  if(scopesettings.long_mode)
+  {
+    scpi_set_error(SCPI_ERR_SETTINGS);
+    return;
+  }
+
+  scopesettings.average_mode = mode;
+  scope_acqusition_settings(0);
+}
+
+static void scpi_acquire_type(uint32 suffix, uint8 query, const char *arg)
+{
+  if(query) scpi_reply(scopesettings.average_mode ? "AVER" : "NORM");
+  else if(scpi_arg_is(arg, "NORMal"))   scpi_set_average_mode(0);
+  else if(scpi_arg_is(arg, "AVERages")) scpi_set_average_mode(scpi_average_index);
+  else scpi_set_error(SCPI_ERR_ILLEGAL_VALUE);
+}
+
+static void scpi_acquire_averages(uint32 suffix, uint8 query, const char *arg)
+{
+  double value;
+  uint8  index;
+
+  //While averaging is on the count in use is the one to report
+  if(scopesettings.average_mode && (scopesettings.average_mode < AVERAGE_MODES)) scpi_average_index = scopesettings.average_mode;
+
+  if(query)
+  {
+    scpi_reply_int(1 << scpi_average_index);
+    return;
+  }
+
+  if(!scpi_parse_float(arg, &value))
+  {
+    scpi_set_error(SCPI_ERR_ILLEGAL_VALUE);
+    return;
+  }
+
+  for(index=1;index<AVERAGE_MODES;index++)
+  {
+    if((double)(1 << index) == value) break;
+  }
+
+  if(index == AVERAGE_MODES)
+  {
+    scpi_set_error(SCPI_ERR_OUT_OF_RANGE);
+    return;
+  }
+
+  scpi_average_index = index;
+
+  //Takes effect at once when averaging is on, else with :ACQuire:TYPE AVERages
+  if(scopesettings.average_mode) scpi_set_average_mode(index);
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+//Measurements. The values are the ones the scope shows in its measurement tiles: the firmware's own
+//functions make the text, and the number behind that text is taken before it is cut to three digits.
+
+#define SCPI_MEASURE_INVALID   "9.9E37"      //What Rigol scopes answer when there is nothing to measure
+
+#define SCPI_MEAS_VMAX      0
+#define SCPI_MEAS_VMIN      1
+#define SCPI_MEAS_VPP       2
+#define SCPI_MEAS_VAVG      3
+#define SCPI_MEAS_VRMS      4
+#define SCPI_MEAS_FREQ      5
+#define SCPI_MEAS_PERIOD    6
+#define SCPI_MEAS_PWIDTH    7
+#define SCPI_MEAS_NWIDTH    8
+#define SCPI_MEAS_PDUTY     9
+#define SCPI_MEAS_NDUTY    10
+#define SCPI_MEAS_COUNT    11
+
+static const char *scpi_measure_items[SCPI_MEAS_COUNT] =
+{
+  "VMAX", "VMIN", "VPP", "VAVG", "VRMS", "FREQuency", "PERiod", "PWIDth", "NWIDth", "PDUTy", "NDUTy"
+};
+
+static void scpi_measure(uint32 item, const char *source)
+{
+  PCHANNELSETTINGS settings;
+
+  while(*source == ' ') source++;
+
+  //Without a source the one of :WAVeform:SOURce
+  if(*source == 0)                          settings = scpi_channel(scpi_wave_source);
+  else if(scpi_arg_is(source, "CHANnel1"))  settings = &scopesettings.channel1;
+  else if(scpi_arg_is(source, "CHANnel2"))  settings = &scopesettings.channel2;
+  else
+  {
+    scpi_set_error(SCPI_ERR_ILLEGAL_VALUE);
+    scpi_reply(SCPI_MEASURE_INVALID);
+    return;
+  }
+
+  //Nothing to measure on a channel that is off. In roll mode the tiles are filled by another part
+  //of the firmware, in other units; not supported here.
+  if(!settings->enable || scopesettings.long_mode)
+  {
+    if(scopesettings.long_mode) scpi_set_error(SCPI_ERR_SETTINGS);
+    scpi_reply(SCPI_MEASURE_INVALID);
+    return;
+  }
+
+  //The duty cycles are a ratio of two times; the firmware shows them in percent with one decimal
+  if((item == SCPI_MEAS_PDUTY) || (item == SCPI_MEAS_NDUTY))
+  {
+    if(!settings->frequencyvalid || !settings->periodtime)
+    {
+      scpi_reply(SCPI_MEASURE_INVALID);
+      return;
+    }
+
+    scpi_reply_float((double)((item == SCPI_MEAS_PDUTY) ? settings->hightime : settings->lowtime) / (double)settings->periodtime);
+    return;
+  }
+
+  switch(item)
+  {
+    case SCPI_MEAS_VMAX:   scope_display_vmax(settings);      break;
+    case SCPI_MEAS_VMIN:   scope_display_vmin(settings);      break;
+    case SCPI_MEAS_VPP:    scope_display_vpp(settings);       break;
+    case SCPI_MEAS_VAVG:   scope_display_vavg(settings);      break;
+    case SCPI_MEAS_VRMS:   scope_display_vrms(settings);      break;
+    case SCPI_MEAS_FREQ:   scope_display_freq(settings);      break;
+    case SCPI_MEAS_PERIOD: scope_display_cycle(settings);     break;
+    case SCPI_MEAS_PWIDTH: scope_display_time_plus(settings); break;
+    default:               scope_display_time_min(settings);  break;
+  }
+
+  //"xxxHz" and the like: no valid measurement
+  if(measurementtext[0] == 'x')
+  {
+    scpi_reply(SCPI_MEASURE_INVALID);
+    return;
+  }
+
+  scpi_reply_float((double)print_value_last_value * 0.01 * scpi_power_of_1000((int32)print_value_last_scale - 4));
+}
+
+//:MEASure:ITEM? <item>[,<source>]
+static void scpi_measure_item(uint32 suffix, uint8 query, const char *arg)
+{
+  uint32 item;
+  uint32 length = 0;
+
+  if(!query) return;
+
+  for(item=0;item<SCPI_MEAS_COUNT;item++)
+  {
+    length = scpi_match_word(arg, scpi_measure_items[item]);
+
+    if(length && ((arg[length] == 0) || (arg[length] == ',') || (arg[length] == ' '))) break;
+  }
+
+  if(item == SCPI_MEAS_COUNT)
+  {
+    scpi_set_error(*arg ? SCPI_ERR_ILLEGAL_VALUE : SCPI_ERR_MISSING_PARAM);
+    scpi_reply(SCPI_MEASURE_INVALID);
+    return;
+  }
+
+  arg += length;
+
+  while(*arg == ' ') arg++;
+  if(*arg == ',') arg++;
+
+  scpi_measure(item, arg);
+}
+
+//:MEASure:<item>? [<source>]
+#define SCPI_MEASURE_HANDLER(name, item) \
+  static void name(uint32 suffix, uint8 query, const char *arg) { if(query) scpi_measure(item, arg); }
+
+SCPI_MEASURE_HANDLER(scpi_measure_vmax,   SCPI_MEAS_VMAX)
+SCPI_MEASURE_HANDLER(scpi_measure_vmin,   SCPI_MEAS_VMIN)
+SCPI_MEASURE_HANDLER(scpi_measure_vpp,    SCPI_MEAS_VPP)
+SCPI_MEASURE_HANDLER(scpi_measure_vavg,   SCPI_MEAS_VAVG)
+SCPI_MEASURE_HANDLER(scpi_measure_vrms,   SCPI_MEAS_VRMS)
+SCPI_MEASURE_HANDLER(scpi_measure_freq,   SCPI_MEAS_FREQ)
+SCPI_MEASURE_HANDLER(scpi_measure_period, SCPI_MEAS_PERIOD)
+SCPI_MEASURE_HANDLER(scpi_measure_pwidth, SCPI_MEAS_PWIDTH)
+SCPI_MEASURE_HANDLER(scpi_measure_nwidth, SCPI_MEAS_NWIDTH)
+SCPI_MEASURE_HANDLER(scpi_measure_pduty,  SCPI_MEAS_PDUTY)
+SCPI_MEASURE_HANDLER(scpi_measure_nduty,  SCPI_MEAS_NDUTY)
 
 static void scpi_trigger_mode(uint32 suffix, uint8 query, const char *arg)
 {
@@ -1243,6 +1478,23 @@ static const SCPICOMMAND scpi_commands[] =
   { "TIMebase:MAIN:OFFSet",    scpi_timebase_offset },
   { "ACQuire:SRATe",           scpi_acquire_srate },
   { "ACQuire:MDEPth",          scpi_acquire_mdepth },
+  { "ACQuire:TYPE",            scpi_acquire_type },
+  { "ACQuire:AVERages",        scpi_acquire_averages },
+  { "MEASure:ITEM",            scpi_measure_item },
+  { "MEASure:VMAX",            scpi_measure_vmax },
+  { "MEASure:VMIN",            scpi_measure_vmin },
+  { "MEASure:VPP",             scpi_measure_vpp },
+  { "MEASure:VAVG",            scpi_measure_vavg },
+  { "MEASure:VAVerage",        scpi_measure_vavg },      //Rigol DS1000E spelling
+  { "MEASure:VRMS",            scpi_measure_vrms },
+  { "MEASure:FREQuency",       scpi_measure_freq },
+  { "MEASure:PERiod",          scpi_measure_period },
+  { "MEASure:PWIDth",          scpi_measure_pwidth },
+  { "MEASure:NWIDth",          scpi_measure_nwidth },
+  { "MEASure:PDUTy",           scpi_measure_pduty },
+  { "MEASure:PDUTycycle",      scpi_measure_pduty },     //Rigol DS1000E spelling
+  { "MEASure:NDUTy",           scpi_measure_nduty },
+  { "MEASure:NDUTycycle",      scpi_measure_nduty },     //Rigol DS1000E spelling
   { "TRIGger:MODE",            scpi_trigger_mode },
   { "TRIGger:STATus",          scpi_trigger_status },
   { "TRIGger:SWEep",           scpi_trigger_sweep },
