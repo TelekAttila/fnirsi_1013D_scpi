@@ -386,7 +386,12 @@ int main(void)
 
   
   //View message if load a default configuration in case of settings
+#if DEV_KEEP_FOREIGN_SETTINGS
+  //Development build: no notice that waits for a touch, the scope is driven over USB with nobody at the
+  //screen. USB commands are answered during that wait, but the start is not finished then (record length 0).
+#else
   if (restore) scope_setup_restore_screen();
+#endif
   
   //Set battery level to max for next calculations
   scopesettings.batterychargelevel = 20;    

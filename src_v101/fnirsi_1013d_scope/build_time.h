@@ -4,6 +4,6 @@
 #define COMPILE_MONTH 12
 #define COMPILE_DAY 30
 #define COMPILE_HOUR 17
-#define COMPILE_MIN 12
-#define COMPILE_SEC 3
+#define COMPILE_MIN 48
+#define COMPILE_SEC 27
 #endif

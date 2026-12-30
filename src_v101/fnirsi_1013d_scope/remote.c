@@ -771,6 +771,28 @@ static void remote_execute_line(char *rx_buffer)
         usb_CDC_send_text("\n");
         usb_CDC_in_ep_callback();
     }
+    else if (my_strcasecmp(rx_buffer, "#ACQSTAT") == 0)
+    {
+        //Diagnostics: the FPGA kind (1 is the original FNIRSI one) and the record length values
+        usb_CDC_send_text("#OK,ACQSTAT,FPGA=");
+        usb_CDC_send_decimal(fpgasettings.fw_FPGA);
+        usb_CDC_send_text(",MAX=");
+        usb_CDC_send_decimal(fpga_max_samples());
+        usb_CDC_send_text(",TOTAL=");
+        usb_CDC_send_decimal(fpgasettings.totalsamples);
+        usb_CDC_send_text(",COUNT=");
+        usb_CDC_send_decimal(scopesettings.samplecount);
+        usb_CDC_send_text(",NOF=");
+        usb_CDC_send_decimal(scopesettings.nofsamples);
+        usb_CDC_send_text(",ROLL=");
+        usb_CDC_send_decimal(scopesettings.long_mode);
+        usb_CDC_send_text(",VIEW=");
+        usb_CDC_send_decimal(scopesettings.waveviewmode);
+        usb_CDC_send_text(",AVG=");
+        usb_CDC_send_decimal(scopesettings.average_mode);
+        usb_CDC_send_text("\n");
+        usb_CDC_in_ep_callback();
+    }
     else if (my_strcasecmp(rx_buffer, "#SAVE") == 0)
     {
         //Save the current settings to the SD card, as switching the scope off does.

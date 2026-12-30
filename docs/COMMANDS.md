@@ -59,6 +59,33 @@ Error codes: `-109` missing parameter, `-113` undefined header (also a channel o
 | `:ACQuire:SRATe?` | query only | Sample rate in samples per second |
 | `:ACQuire:MDEPth?` | query only | Samples in the capture buffer (3000) |
 
+Added in interface version SCPI2 (firmware line 1.01):
+
+| Command | Values | Description |
+|---|---|---|
+| `:ACQuire:TYPE` | `NORMal` `AVERages` | Averaging off or on |
+| `:ACQuire:AVERages` | `2` `4` `8` `16` | Number of captures averaged. Takes effect at once while averaging is on, otherwise with `:ACQuire:TYPE AVERages`. Other numbers give error -222 |
+| `:ACQuire:MDEPth` | `3000` `6000` `9000` `12000` `15000` or `16000` | Record length. Only the lengths the FPGA holds are accepted; the original FNIRSI FPGA holds 3000, so every other value gives error -222 there. Tested on the original FPGA only |
+
+Averaging and the record length cannot be changed in roll mode (error -221).
+
+### Measurements (SCPI2)
+
+| Command | Description |
+|---|---|
+| `:MEASure:ITEM? <item>[,<source>]` | One measurement of `CHANnel1` or `CHANnel2` |
+| `:MEASure:<item>? [<source>]` | The same, Rigol DS1000E style, for example `:MEASure:VPP? CHANnel2` |
+
+Items: `VMAX`, `VMIN`, `VPP`, `VAVG`, `VRMS` in volts; `FREQuency` in hertz; `PERiod`, `PWIDth`,
+`NWIDth` in seconds; `PDUTy`, `NDUTy` as a ratio (0.5 is 50 %). `VAVerage`, `PDUTycycle` and
+`NDUTycycle` are accepted as other spellings.
+
+- Without a source the channel of `:WAVeform:SOURce` is measured.
+- The values are the ones the scope shows in its measurement tiles, with the full number instead
+  of the three digits of the screen.
+- The reply is `9.9E37` when there is nothing to measure: the channel is off, or the scope found
+  no frequency for the time items. Roll mode is not supported (`9.9E37` and error -221).
+
 ### Trigger
 
 | Command | Values | Description |
