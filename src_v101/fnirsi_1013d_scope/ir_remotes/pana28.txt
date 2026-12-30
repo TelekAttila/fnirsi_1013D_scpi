@@ -1,0 +1,7 @@
+# v1.01d9: made from the List of the decoder
+NAME=Panasonic 0x28
+SHORT=pana28
+CAT=User
+PROTO=Panasonic
+ADDR=28
+KEY=30,TV

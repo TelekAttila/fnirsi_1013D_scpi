@@ -1,0 +1,15 @@
+NAME=Moving head lite RGBW + dimmer (8 channels)
+SHORT=MHead8
+PINS=XLR,Data+,3
+PINS=XLR,Data- (Inv),2
+# v1.01c9. A typical small LED moving head in its 8 channel mode; the order differs between makers: check the manual
+# of the fixture and change the CH= lines. Start address 10 as an example.
+START=10
+CH=1,Pan
+CH=2,Tilt
+CH=3,Dimmer
+CH=4,Red
+CH=5,Green
+CH=6,Blue
+CH=7,White
+CH=8,Strobe / speed

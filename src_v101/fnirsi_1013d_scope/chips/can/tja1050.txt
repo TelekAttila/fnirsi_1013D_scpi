@@ -1,0 +1,6 @@
+NAME=CAN transceiver TJA1050 / MCP2551 / SN65HVD230 (pins)
+SHORT=TJA1050
+PINS=SO8,RXD,4
+PINS=SO8,CANH,7
+# v1.01c8. Only the probe connection of the common SO8 transceivers (same pins: 1 TXD, 2 GND, 3 VCC, 4 RXD,
+# 5 Vref / Rs, 6 CANL, 7 CANH, 8 S / Rs): RXD (button RX/TX) or CANH against GND (button CAN_H). No IDs.

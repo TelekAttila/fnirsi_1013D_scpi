@@ -1,0 +1,11 @@
+# v1.01d9: made from the List of the decoder
+NAME=Panasonic 0xB
+SHORT=panaB
+CAT=User
+PROTO=Panasonic
+ADDR=B
+KEY=3D,POWER-VIDEO
+KEY=08,REC
+KEY=06,PAUSE
+KEY=00,STOP
+KEY=0A,PLAY

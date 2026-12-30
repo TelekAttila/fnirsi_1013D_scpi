@@ -1,0 +1,20 @@
+# SHT40/41/45: 1 byte commands, the read bytes are T high, T low, CRC, RH high, RH low, CRC
+NAME=SHT4x humidity
+SHORT=SHT4x
+PINS=DFN4,SDA,1,SCL,2
+CAT=Sensors
+ADDR=44-46
+AUTO=0
+REGADDR=1
+AUTOINC=0
+REG=FD,Meas high,HEX
+REG=F6,Meas medium,HEX
+REG=E0,Meas low,HEX
+REG=89,Read serial,HEX
+REG=94,Soft reset,HEX
+REG=39,Heater 200mW 1s,HEX
+REG=32,Heater 200mW .1s,HEX
+REG=2F,Heater 110mW 1s,HEX
+REG=24,Heater 110mW .1s,HEX
+REG=1E,Heater 20mW 1s,HEX
+REG=15,Heater 20mW .1s,HEX

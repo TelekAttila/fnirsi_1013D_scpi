@@ -1,0 +1,57 @@
+NAME=ILI9341 TFT controller (240 x 320)
+SHORT=ILI9341
+PINS=module 2.8in 14p VCC GND CS RST DC..,SCK,7,SDI,6
+# v1.01d5: the chip is on the glass (COG): module pins (red 2.8" SPI board, SDO = 9); check the print
+# v1.01c3. The D/C line (command / data) is not seen (2 channels): the first byte of a frame is taken as the command,
+# the bytes after it as its parameters. Pixel data after Memory write (2C) are shown as data of it.
+# Names of commands up to 17 characters, no comma.
+CMD=00,NOP
+CMD=01,Software reset
+CMD=04,Read display ID
+CMD=09,Read status
+CMD=0A,Read power mode
+CMD=0B,Read MADCTL
+CMD=0C,Read pixel format
+CMD=10,Sleep in
+CMD=11,Sleep out
+CMD=13,Normal mode on
+CMD=20,Inversion off
+CMD=21,Inversion on
+CMD=26,Gamma set
+CMD=28,Display off
+CMD=29,Display on
+CMD=2A,Column address
+CMD=2B,Page address
+CMD=2C,Memory write
+CMD=2E,Memory read
+CMD=33,Scroll definition
+CMD=36,MADCTL
+CMD=37,Scroll start
+CMD=3A,Pixel format set
+CMD=3C,Mem. write cont.
+CMD=51,Brightness
+CMD=B1,Frame rate
+CMD=B6,Display function
+CMD=C0,Power control 1
+CMD=C1,Power control 2
+CMD=C5,VCOM control 1
+CMD=C7,VCOM control 2
+CMD=CB,Power control A
+CMD=CF,Power control B
+CMD=D3,Read ID4
+CMD=E0,Positive gamma
+CMD=E1,Negative gamma
+CMD=E8,Driver timing A
+CMD=EA,Driver timing B
+CMD=ED,Power on sequence
+CMD=F7,Pump ratio
+DATA=2A,0,2,X start,DEC
+DATA=2A,2,2,X end,DEC
+DATA=2B,0,2,Y start,DEC
+DATA=2B,2,2,Y end,DEC
+DATA=36,0,1,MADCTL,BITS,MY,MX,MV,ML,BGR,MH,-,-
+# Pixel format: 55 = 16 bit, 66 = 18 bit per pixel
+DATA=3A,0,1,Pixel format,HEX
+DATA=26,0,1,Gamma curve,HEX
+DATA=51,0,1,Brightness,DEC
+DATA=37,0,2,Scroll start,DEC

@@ -1,0 +1,35 @@
+# v1.01d8. The small 21 key NEC remote of the Arduino kits (Car MP3 / 0..9 layout). Own sample from the codes the receiver shows. Codes from memory of the public tables, not checked with a real remote.
+# Keys (see README.txt and ir_file_format v1.01d8.txt):
+#   NAME=text        the name in the lists (up to 39 characters)
+#   SHORT=text       up to 7 characters: the Remote button, the Info column
+#   CAT=text         the tab of the remote window (up to 11 characters), e.g. TV, Audio, Kits
+#   PROTO=name       the NAME of a protocol file of \chips\ir\protocols
+#   ADDR=hex         the address of the remote in that protocol (as the List shows it in HEX)
+#   KEY=hex,name     a key: its command (hex) and name (up to 15 characters); up to 64 keys
+# To make your own: press each key, Save the List, copy ADDR and the commands of the Value column.
+NAME=Arduino kit remote 21 keys
+SHORT=KIT21
+CAT=Kits
+PROTO=NEC
+ADDR=00
+KEY=45,CH-
+KEY=46,CH
+KEY=47,CH+
+KEY=44,Prev
+KEY=40,Next
+KEY=43,Play/Pause
+KEY=07,Vol-
+KEY=15,Vol+
+KEY=09,EQ
+KEY=16,0
+KEY=19,100+
+KEY=0D,200+
+KEY=0C,1
+KEY=18,2
+KEY=5E,3
+KEY=08,4
+KEY=1C,5
+KEY=5A,6
+KEY=42,7
+KEY=52,8
+KEY=4A,9

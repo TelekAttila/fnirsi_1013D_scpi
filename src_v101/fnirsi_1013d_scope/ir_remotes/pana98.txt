@@ -1,0 +1,10 @@
+# v1.01d9: made from the List of the decoder
+NAME=Panasonic 0x98
+SHORT=pana98
+CAT=User
+PROTO=Panasonic
+ADDR=98
+KEY=B7,3D
+KEY=87,GUIDE
+KEY=93,INTERNET
+KEY=A7,OPTION

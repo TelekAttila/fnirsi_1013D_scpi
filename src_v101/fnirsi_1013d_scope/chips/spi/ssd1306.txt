@@ -1,0 +1,58 @@
+NAME=SSD1306 OLED controller (SPI mode, 128 x 64)
+SHORT=SSD1306
+PINS=module 7p GND VCC D0 D1 RES DC CS,D0,3,D1,4
+# v1.01d5: the chip is on the glass (COG): module pins; the order differs on some boards - check the print
+# v1.01c3. The D/C line (command / data) is not seen (2 channels): the first byte of a frame is taken as the command,
+# the bytes after it as its parameters. Display data (D/C high) look like commands.
+# Names of commands up to 17 characters, no comma.
+CMD=AE,Display off
+CMD=AF,Display on
+CMD=81,Contrast
+CMD=A4,Display from RAM
+CMD=A5,Entire display on
+CMD=A6,Normal display
+CMD=A7,Inverse display
+CMD=20,Addressing mode
+CMD=21,Column address
+CMD=22,Page address
+CMD=40,Start line 0
+CMD=A0,Segment remap 0
+CMD=A1,Segment remap 127
+CMD=C0,COM scan normal
+CMD=C8,COM scan remapped
+CMD=A8,Multiplex ratio
+CMD=D3,Display offset
+CMD=DA,COM pins
+CMD=D5,Clock / osc.
+CMD=D9,Pre-charge period
+CMD=DB,VCOMH deselect
+CMD=8D,Charge pump
+CMD=2E,Scroll off
+CMD=2F,Scroll on
+CMD=26,Scroll right
+CMD=27,Scroll left
+CMD=B0,Page 0
+CMD=B1,Page 1
+CMD=B2,Page 2
+CMD=B3,Page 3
+CMD=B4,Page 4
+CMD=B5,Page 5
+CMD=B6,Page 6
+CMD=B7,Page 7
+CMD=00,Lower column 0
+CMD=10,Higher column 0
+DATA=81,0,1,Contrast,DEC
+# Memory addressing mode: 0 horizontal, 1 vertical, 2 page
+DATA=20,0,1,Mode,DEC
+DATA=21,0,1,Column start,DEC
+DATA=21,1,1,Column end,DEC
+DATA=22,0,1,Page start,DEC
+DATA=22,1,1,Page end,DEC
+DATA=A8,0,1,Mux ratio - 1,DEC
+DATA=D3,0,1,Offset,DEC
+DATA=DA,0,1,COM pins,HEX
+DATA=D5,0,1,Clock,HEX
+DATA=D9,0,1,Pre-charge,HEX
+DATA=DB,0,1,VCOMH,HEX
+# Charge pump: 14 on, 10 off
+DATA=8D,0,1,Charge pump,HEX

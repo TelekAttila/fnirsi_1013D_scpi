@@ -1,0 +1,31 @@
+# v1.01d8. Philips RC5 television (system address 0), the common commands of the RC5 table. Own sample. Codes from memory of the public tables, not checked with a real remote.
+# Keys (see README.txt and ir_file_format v1.01d8.txt):
+#   NAME=text        the name in the lists (up to 39 characters)
+#   SHORT=text       up to 7 characters: the Remote button, the Info column
+#   CAT=text         the tab of the remote window (up to 11 characters), e.g. TV, Audio, Kits
+#   PROTO=name       the NAME of a protocol file of \chips\ir\protocols
+#   ADDR=hex         the address of the remote in that protocol (as the List shows it in HEX)
+#   KEY=hex,name     a key: its command (hex) and name (up to 15 characters); up to 64 keys
+# To make your own: press each key, Save the List, copy ADDR and the commands of the Value column.
+NAME=Philips TV
+SHORT=RC5TV
+CAT=TV
+PROTO=RC5
+ADDR=00
+KEY=00,0
+KEY=01,1
+KEY=02,2
+KEY=03,3
+KEY=04,4
+KEY=05,5
+KEY=06,6
+KEY=07,7
+KEY=08,8
+KEY=09,9
+KEY=0C,Standby
+KEY=0D,Mute
+KEY=10,Vol+
+KEY=11,Vol-
+KEY=20,Prog+
+KEY=21,Prog-
+KEY=0F,Info

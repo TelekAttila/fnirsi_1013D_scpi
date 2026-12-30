@@ -1,0 +1,5 @@
+# Own logic analyzers for the FNIRSI 1013D (scope v1.01l0 and newer), read when the LA page opens.
+# Only Cypress FX2 analyzers with the sigrok firmware fx2lafw (the .fw file must be in \logic\ too).
+# One line per analyzer:  VID:PID, 8 or 16 channels, firmware file, name
+# Lines starting with # are comments. At most 16 analyzers. Example:
+# 1234:5678, 8, fx2lafw-saleae-logic.fw, My Saleae clone

@@ -1,0 +1,11 @@
+NAME=DS2413 Dual PIO switch
+SHORT=DS2413
+PINS=TSOC6 / TDFN6,IO,2
+FAMILY=3A
+CMD=F5,PIO access read
+CMD=5A,PIO access write
+DATA=F5,0,1,PIO,BITS,-,-,-,-,PIOB latch,PIOB,PIOA latch,PIOA
+DATA=5A,0,1,Output,BITS,-,-,-,-,-,-,PIOB,PIOA
+DATA=5A,1,1,Output inverted,HEX
+DATA=5A,2,1,Confirm,HEX
+DATA=5A,3,1,PIO,BITS,-,-,-,-,PIOB latch,PIOB,PIOA latch,PIOA

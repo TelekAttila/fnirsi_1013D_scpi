@@ -1,0 +1,11 @@
+NAME=DS2450 Quad A/D converter
+SHORT=DS2450
+PINS=SO8,DQ,3
+FAMILY=20
+CMD=AA,Read memory
+CMD=55,Write memory
+CMD=3C,Convert
+DATA=AA,0,2,Address,HEX
+DATA=55,0,2,Address,HEX
+DATA=3C,0,1,Input select,BITS,-,-,-,-,D,C,B,A
+DATA=3C,1,1,Readout control,HEX

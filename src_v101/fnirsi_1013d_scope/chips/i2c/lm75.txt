@@ -1,0 +1,14 @@
+# LM75 / TMP102 / TMP75: temperature high byte first, 1/256 C (the config register is 1 byte)
+NAME=LM75/TMP102 temp
+SHORT=LM75
+PINS=SO8,SDA,1,SCL,2
+CAT=Sensors
+ADDR=48-4F
+AUTO=1
+REGADDR=1
+REGSIZE=2
+AUTOINC=0
+REG=00,Temp,SDEC,x1/256 C
+REG=01,Config,HEX
+REG=02,T hyst,SDEC,x1/256 C
+REG=03,T os,SDEC,x1/256 C

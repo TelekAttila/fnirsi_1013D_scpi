@@ -1,0 +1,14 @@
+# OLED: the first byte after the address is the control byte (command / data stream)
+NAME=SSD1306 OLED
+SHORT=SSD1306
+PINS=module 4p GND VCC SCL SDA,SDA,4,SCL,3
+# v1.01d5: the chip is on the glass (COG); some modules have VCC GND SCL SDA - check the print on the board
+CAT=Display
+ADDR=3C-3D
+AUTO=1
+REGADDR=1
+AUTOINC=0
+REG=00,Command,HEX
+REG=80,Command (one),HEX
+REG=40,Display data,HEX
+REG=C0,Data (one),HEX

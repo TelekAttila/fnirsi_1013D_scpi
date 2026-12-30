@@ -1,0 +1,16 @@
+NAME=DS2408 8 channel PIO
+SHORT=DS2408
+PINS=SO16,IO,4
+FAMILY=29
+CMD=F0,Read PIO regs
+CMD=F5,Channel read
+CMD=5A,Channel write
+CMD=CC,Write search reg
+CMD=C3,Reset act. latches
+DATA=F0,0,2,Address,HEX
+DATA=F5,0,1,PIO,BIN
+DATA=5A,0,1,Output,BIN
+DATA=5A,1,1,Output inverted,BIN
+DATA=5A,2,1,Confirm,HEX
+DATA=5A,3,1,PIO,BIN
+DATA=CC,0,2,Address,HEX

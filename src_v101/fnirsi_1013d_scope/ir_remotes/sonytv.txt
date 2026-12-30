@@ -1,0 +1,31 @@
+# v1.01d8. Sony television (SIRC 12 bit, device 1), the common commands. Own sample. Codes from memory of the public tables, not checked with a real remote.
+# Keys (see README.txt and ir_file_format v1.01d8.txt):
+#   NAME=text        the name in the lists (up to 39 characters)
+#   SHORT=text       up to 7 characters: the Remote button, the Info column
+#   CAT=text         the tab of the remote window (up to 11 characters), e.g. TV, Audio, Kits
+#   PROTO=name       the NAME of a protocol file of \chips\ir\protocols
+#   ADDR=hex         the address of the remote in that protocol (as the List shows it in HEX)
+#   KEY=hex,name     a key: its command (hex) and name (up to 15 characters); up to 64 keys
+# To make your own: press each key, Save the List, copy ADDR and the commands of the Value column.
+NAME=Sony TV
+SHORT=SONYTV
+CAT=TV
+PROTO=Sony
+ADDR=01
+KEY=00,1
+KEY=01,2
+KEY=02,3
+KEY=03,4
+KEY=04,5
+KEY=05,6
+KEY=06,7
+KEY=07,8
+KEY=08,9
+KEY=09,0
+KEY=10,Ch+
+KEY=11,Ch-
+KEY=12,Vol+
+KEY=13,Vol-
+KEY=14,Mute
+KEY=15,Power
+KEY=25,Input

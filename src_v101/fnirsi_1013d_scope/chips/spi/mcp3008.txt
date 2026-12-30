@@ -1,0 +1,9 @@
+NAME=MCP3004 / MCP3008 10 bit ADC
+SHORT=MCP3008
+PINS=DIP16,CLK,13,DOUT,12
+PINS=DIP16,CLK,13,DIN,11
+FRAME=1
+# 3 bytes per conversion. Data line on MOSI: start and channel; on MISO: the result
+DATA=*,0,1,Start (MOSI),HEX
+DATA=*,1,1,Cfg MOSI/B9 B8,BITS,SGL,D2,D1,D0,-,-,B9,B8
+DATA=*,1,2,Result (MISO),U,1,,0,3FF

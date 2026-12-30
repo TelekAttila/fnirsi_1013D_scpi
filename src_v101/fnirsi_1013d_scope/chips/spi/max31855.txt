@@ -1,0 +1,7 @@
+NAME=MAX31855 Thermocouple to digital
+SHORT=MAX3185
+PINS=SO8,SCK,5,SO,7
+FRAME=1
+# 4 bytes on MISO: thermocouple (bits 31..18, 0.25 C), fault bit 16, internal (bits 15..4, 0.0625 C), SCV SCG OC
+DATA=*,0,2,Thermocouple,S,0.25,C,2
+DATA=*,2,2,Internal,S,0.0625,C,4

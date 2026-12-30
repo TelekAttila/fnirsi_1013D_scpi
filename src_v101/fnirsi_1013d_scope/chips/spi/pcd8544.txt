@@ -1,0 +1,38 @@
+NAME=PCD8544 LCD controller (Nokia 5110, 84 x 48)
+SHORT=PCD8544
+PINS=module RST CE DC DIN CLK..,CLK,5,DIN,4
+PINS=module VCC GND SCE RST DC..,CLK,7,DIN,6
+# v1.01d5: the chip is on the glass: pins of the two usual Nokia 5110 boards (red / blue); check the print
+# v1.01c3. Every byte is a command or a display byte, only the D/C line tells which; it is not seen (2 channels):
+# a frame is taken as commands from its first byte, display bytes (D/C high) are shown as commands too.
+# H = 0 basic, H = 1 extended instructions (bit 0 of Function set), V = vertical addressing (bit 1).
+# Set X (80..D3, H = 0) and Set Vop (80..FF, H = 1) use the same codes: only 80 (X = 0) is named here.
+# Names of commands up to 17 characters, no comma.
+CMD=20,Funct. set H0
+CMD=21,Funct. set H1
+CMD=22,Funct. set V H0
+CMD=23,Funct. set V H1
+CMD=24,Power down
+CMD=08,Display blank
+CMD=09,All segments on
+CMD=0C,Normal mode
+CMD=0D,Inverse mode
+CMD=04,Temp. coef. 0 H1
+CMD=05,Temp. coef. 1 H1
+CMD=06,Temp. coef. 2 H1
+CMD=07,Temp. coef. 3 H1
+CMD=10,Bias 1:100 (H1)
+CMD=11,Bias 1:80 (H1)
+CMD=12,Bias 1:65 (H1)
+CMD=13,Bias 1:48 (H1)
+CMD=14,Bias 1:40 (H1)
+CMD=15,Bias 1:24 (H1)
+CMD=16,Bias 1:18 (H1)
+CMD=17,Bias 1:10 (H1)
+CMD=40,Set Y = 0
+CMD=41,Set Y = 1
+CMD=42,Set Y = 2
+CMD=43,Set Y = 3
+CMD=44,Set Y = 4
+CMD=45,Set Y = 5
+CMD=80,Set X = 0 / Vop

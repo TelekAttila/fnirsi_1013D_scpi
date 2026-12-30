@@ -1,0 +1,7 @@
+NAME=74HC595 Shift register
+SHORT=74HC595
+PINS=DIP16/SO16,SRCLK,11,SER,14
+FRAME=1
+# MSB first: the first bit sent ends on Q7. Two chained registers: the first byte is for the last register
+DATA=*,0,1,Outputs,BITS,Q7,Q6,Q5,Q4,Q3,Q2,Q1,Q0
+DATA=*,1,1,Outputs 2,BITS,Q7,Q6,Q5,Q4,Q3,Q2,Q1,Q0

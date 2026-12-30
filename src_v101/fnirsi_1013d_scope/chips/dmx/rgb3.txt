@@ -1,0 +1,9 @@
+NAME=Generic RGB par (3 channels)
+SHORT=RGB
+PINS=XLR,Data+,3
+PINS=XLR,Data- (Inv),2
+# v1.01c9. Start address 1; change START= to the address set on the fixture.
+START=1
+CH=1,Red
+CH=2,Green
+CH=3,Blue

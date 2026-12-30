@@ -1,0 +1,19 @@
+# PCF8591: the first byte is the control byte (analog out enable, input mode, channel), then the DAC value
+NAME=PCF8591 ADC/DAC
+SHORT=PCF8591
+PINS=DIP16/SO16,SDA,9,SCL,10
+CAT=Converters
+ADDR=48-4F
+AUTO=0
+REGADDR=1
+AUTOINC=0
+REG=00,ADC ch0,DEC
+REG=01,ADC ch1,DEC
+REG=02,ADC ch2,DEC
+REG=03,ADC ch3,DEC
+REG=04,ADC ch0 inc,DEC
+REG=40,DAC + ch0,DEC
+REG=41,DAC + ch1,DEC
+REG=42,DAC + ch2,DEC
+REG=43,DAC + ch3,DEC
+REG=44,DAC + ch0 inc,DEC

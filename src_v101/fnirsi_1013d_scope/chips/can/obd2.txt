@@ -1,0 +1,27 @@
+NAME=OBD-II (ISO 15765-4, 11 bit IDs, mode 01 PIDs)
+SHORT=OBD-II
+PINS=OBD-II connector,CAN_H,6
+# v1.01c8. CAN_H is pin 6, CAN_L pin 14, ground pins 4 / 5 of the car's OBD-II connector (button CAN_H in the decoder
+# window, usually 500 kbit/s). Single frames: byte 0 the number of bytes, byte 1 the mode (response: mode + 40), byte 2
+# the PID, then the data A, B, ... A value with an offset (temperatures: A - 40) is shown as A, the name says it.
+ID=7DF,Request all ECUs
+ID=7E0,Request ECU 1
+ID=7E1,Request ECU 2
+ID=7E8,Response ECU 1
+ID=7E9,Response ECU 2
+DATA=7DF,0,1,Length,DEC
+DATA=7DF,1,1,Mode,HEX
+DATA=7DF,2,1,PID,HEX
+DATA=7E8,0,1,Length,DEC
+DATA=7E8,1,1,Mode,HEX
+DATA=7E8,2,1,PID,HEX
+DATA=7E8:2=0C,3,2,RPM,U,0.25,rpm
+DATA=7E8:2=0D,3,1,Speed,U,1,km/h
+DATA=7E8:2=05,3,1,Coolant (A-40),U,1,C
+DATA=7E8:2=0F,3,1,Intake (A-40),U,1,C
+DATA=7E8:2=11,3,1,Throttle,U,0.392,%
+DATA=7E8:2=2F,3,1,Fuel level,U,0.392,%
+DATA=7E8:2=04,3,1,Engine load,U,0.392,%
+DATA=7E9,0,1,Length,DEC
+DATA=7E9,1,1,Mode,HEX
+DATA=7E9,2,1,PID,HEX

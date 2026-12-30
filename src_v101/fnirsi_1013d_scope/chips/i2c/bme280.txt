@@ -1,0 +1,26 @@
+# BMP280 and BME280 (humidity registers only on the BME280)
+NAME=BMP280/BME280
+SHORT=BME280
+PINS=LGA8,SDI,3,SCK,4
+CAT=Sensors
+ADDR=76-77
+AUTO=1
+REGADDR=1
+LAST=FF
+REG=88,dig_T1 LSB,HEX
+REG=89,dig_T1 MSB,HEX
+REG=A1,dig_H1,HEX
+REG=D0,Chip ID,HEX
+REG=E0,Reset,HEX
+REG=F2,ctrl_hum,HEX
+REG=F3,Status,BITS,-,-,-,-,measuring,-,-,im_update
+REG=F4,ctrl_meas,HEX
+REG=F5,Config,HEX
+REG=F7,Press MSB,HEX
+REG=F8,Press LSB,HEX
+REG=F9,Press XLSB,HEX
+REG=FA,Temp MSB,HEX
+REG=FB,Temp LSB,HEX
+REG=FC,Temp XLSB,HEX
+REG=FD,Hum MSB,HEX
+REG=FE,Hum LSB,HEX

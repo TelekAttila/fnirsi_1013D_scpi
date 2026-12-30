@@ -1,0 +1,14 @@
+NAME=DS2406 / DS2407 Dual switch + memory
+SHORT=DS2406
+PINS=TO-92,DQ,2
+FAMILY=12
+CMD=F0,Read memory
+CMD=AA,Read status
+CMD=55,Write status
+CMD=F5,Channel access
+DATA=F0,0,2,Address,HEX
+DATA=AA,0,2,Address,HEX
+DATA=55,0,2,Address,HEX
+DATA=F5,0,1,Channel control 1,BITS,ALR,IM,TOG,IC,CHS1,CHS0,CRC1,CRC0
+DATA=F5,1,1,Channel control 2,HEX
+DATA=F5,2,1,Channel info,BITS,Supply,Channels,PIOB act,PIOA act,PIOB level,PIOA level,PIOB FF,PIOA FF

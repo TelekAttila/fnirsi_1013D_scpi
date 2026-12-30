@@ -1,0 +1,20 @@
+# v1.01d8. Toshiba television (NEC, address 40), the common keys. Own sample. Codes from memory of the public tables, not checked with a real remote.
+# Keys (see README.txt and ir_file_format v1.01d8.txt):
+#   NAME=text        the name in the lists (up to 39 characters)
+#   SHORT=text       up to 7 characters: the Remote button, the Info column
+#   CAT=text         the tab of the remote window (up to 11 characters), e.g. TV, Audio, Kits
+#   PROTO=name       the NAME of a protocol file of \chips\ir\protocols
+#   ADDR=hex         the address of the remote in that protocol (as the List shows it in HEX)
+#   KEY=hex,name     a key: its command (hex) and name (up to 15 characters); up to 64 keys
+# To make your own: press each key, Save the List, copy ADDR and the commands of the Value column.
+NAME=Toshiba TV
+SHORT=TOSHTV
+CAT=TV
+PROTO=NEC
+ADDR=40
+KEY=12,Power
+KEY=1A,Vol+
+KEY=1E,Vol-
+KEY=10,Mute
+KEY=1B,Ch+
+KEY=1F,Ch-

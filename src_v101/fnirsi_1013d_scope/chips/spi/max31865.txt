@@ -1,0 +1,19 @@
+NAME=MAX31865 RTD (PT100 / PT1000) to digital
+SHORT=MAX3186
+PINS=TQFN20,SCLK,12,SDI,11
+PINS=TQFN20,SCLK,12,SDO,14
+# v1.01d5: SSOP20: SCLK 15, SDI 14, SDO 17, CS 16 (TQFN20: CS 13)
+# The first byte is the register address (bit 7 = write), the data follows (address auto increment)
+CMD=00,Read config
+CMD=01,Read RTD
+CMD=03,Read high fault
+CMD=05,Read low fault
+CMD=07,Read fault status
+CMD=80,Write config
+CMD=83,Write high fault
+CMD=85,Write low fault
+DATA=00,0,1,Config,BITS,VBIAS,AUTO,1SHOT,3WIRE,FD1,FD0,FCLR,50HZ
+DATA=00,1,2,RTD ratio,U,1,,1
+DATA=80,0,1,Config,BITS,VBIAS,AUTO,1SHOT,3WIRE,FD1,FD0,FCLR,50HZ
+DATA=01,0,2,RTD ratio,U,1,,1
+DATA=07,0,1,Fault,BITS,RTD high,RTD low,REF high,REF low,REF- open,RTD- open,OV/UV,-

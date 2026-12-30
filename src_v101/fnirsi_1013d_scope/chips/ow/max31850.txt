@@ -1,0 +1,12 @@
+NAME=MAX31850 / MAX31851 Thermocouple
+SHORT=MAX3185
+PINS=TDFN10,DQ,5
+PINS=module,DQ,module
+FAMILY=3B
+CMD=44,Convert T
+CMD=BE,Read scratchpad
+CMD=B4,Read power supply
+# bytes 0-1: thermocouple, bits 15..2 x 0.25 C (bit 0 fault); bytes 2-3: cold junction, bits 15..4 x 0.0625 C
+DATA=BE,0,2,TC temp,S,0.25,C,2
+DATA=BE,2,2,Cold junction,S,0.0625,C,4
+DATA=BE,4,1,Config,BITS,-,-,-,-,AD3,AD2,AD1,AD0

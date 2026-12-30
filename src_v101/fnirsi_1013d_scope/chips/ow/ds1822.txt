@@ -1,0 +1,17 @@
+NAME=DS1822 Thermometer
+SHORT=DS1822
+PINS=TO-92,DQ,2
+FAMILY=22
+CMD=44,Convert T
+CMD=BE,Read scratchpad
+CMD=4E,Write scratchpad
+CMD=48,Copy scratchpad
+CMD=B8,Recall E2
+CMD=B4,Read power supply
+DATA=BE,0,2,Temp,S,0.0625,C
+DATA=BE,2,1,TH,S
+DATA=BE,3,1,TL,S
+DATA=BE,4,1,Config,BITS,-,R1,R0,-,-,-,-,-
+DATA=4E,0,1,TH,S
+DATA=4E,1,1,TL,S
+DATA=4E,2,1,Config,BITS,-,R1,R0,-,-,-,-,-

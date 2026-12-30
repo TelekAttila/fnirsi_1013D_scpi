@@ -1,0 +1,10 @@
+# v1.01d9: made from the List of the decoder
+NAME=Panasonic 0x18
+SHORT=pana18
+CAT=User
+PROTO=Panasonic
+ADDR=18
+KEY=03,TEXT
+KEY=08,INDEX
+KEY=09,HOLD
+KEY=05,STTL

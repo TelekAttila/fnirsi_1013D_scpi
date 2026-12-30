@@ -1,0 +1,15 @@
+# AHT10/20/21: commands; a read gives status, 5 data bytes (RH 20 bit, T 20 bit) and CRC
+NAME=AHT20 humidity
+SHORT=AHT20
+PINS=SMD 3x3 6p,SDA,4,SCL,3
+PINS=module,SDA,module,SCL,module
+CAT=Sensors
+ADDR=38
+AUTO=1
+REGADDR=1
+AUTOINC=0
+REG=AC,Trigger meas,HEX
+REG=BE,Init / calib,HEX
+REG=E1,Init (AHT10),HEX
+REG=BA,Soft reset,HEX
+REG=71,Status,BITS,Busy,-,-,-,Cal,-,-,-

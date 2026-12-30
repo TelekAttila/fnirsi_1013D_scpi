@@ -1,0 +1,17 @@
+NAME=DS2890 Digital potentiometer
+SHORT=DS2890
+PINS=module,DQ,module
+# v1.01d5: pin numbers (TO-92 / TSOC6) not filled in: no readable datasheet found (the part is obsolete)
+FAMILY=2C
+CMD=F0,Read position
+CMD=0F,Write position
+CMD=AA,Read control
+CMD=55,Write control
+CMD=C3,Increment
+CMD=99,Decrement
+CMD=96,Release
+DATA=F0,0,1,Control,HEX
+DATA=F0,1,1,Position,DEC
+DATA=0F,0,1,Position,DEC
+DATA=AA,0,1,Control,HEX
+DATA=55,0,1,Control,HEX

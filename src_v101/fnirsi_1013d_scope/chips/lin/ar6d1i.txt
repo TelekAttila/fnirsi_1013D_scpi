@@ -1,0 +1,27 @@
+NAME=AR6000 alternator regulator LIN1 version D with IEXC
+SHORT=AR6D1I
+CAT=AR6000
+PINS=AR6000,BUS (LIN),4
+# v1.01d2. NXP AR6000 alternator regulator with LIN, data sheet Rev. 5.2 (2019), LIN1 version D with IEXC (OTP 1001).
+# OTP: LIN 1.3 (classic) or 2.1 (enhanced): Version Auto; 10.4 or 19.2 kbit/s. Rx = from the ECU.
+# Ilim: 0 no limit, 1..8 = 2 A. Duty: the lower end of a 3.125 % step.
+ID=3C,Diag request
+ID=3D,Diag response
+DATA=3C,0,1,NAD,HEX
+DATA=3C,2,1,SID,HEX
+DATA=3D,0,1,NAD,HEX
+DATA=3D,2,1,RSID,HEX
+ID=29,Rx Vset/LRC/Ilim
+ID=11,Tx1 diag/Iexc
+ID=12,Tx2 ident/faults
+DATA=29,0,1,Vset,U,0.1,V,0,3F,10.6
+DATA=29,1,1,Ramp,U,1,s,0,F
+DATA=29,1,1,LRC off rpm,LIST,4,F,2400/2530/2670/2830/3000/3200/3430/3690/4000/4360/4790/5320/5990/6860/8010/always
+DATA=29,2,1,Ilim,U,0.25,A,0,1F
+DATA=11,0,1,Diag,BITS,-,-,-,-,-,Elec,Mech,HT
+DATA=11,0,1,Duty,U,3.125,%,3,1F
+DATA=11,1,1,Iexc,U,0.125,A,0,3F
+DATA=11,1,1,Flags,BITS,Tout,LINerr,-,-,-,-,-,-
+DATA=12,0,1,Supp,LIST,0,7,Bosch/Valeo/Delphi/Hitachi/Denso/Melco/Visteon/Other
+DATA=12,0,1,Alt ID,U,1,,3,1F
+DATA=12,1,1,LIN faults,BITS,-,-,-,-,NoResp,Checksum,Parity,SyncBrk

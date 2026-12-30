@@ -1,0 +1,27 @@
+# SHT30/31/35: 16 bit commands, the read bytes are T high, T low, CRC, RH high, RH low, CRC
+NAME=SHT3x humidity
+SHORT=SHT3x
+PINS=DFN8,SDA,1,SCL,4
+CAT=Sensors
+ADDR=44-45
+AUTO=1
+REGADDR=2
+AUTOINC=0
+REG=2400,Meas high,HEX
+REG=240B,Meas medium,HEX
+REG=2416,Meas low,HEX
+REG=2C06,Meas high CS,HEX
+REG=2C0D,Meas medium CS,HEX
+REG=2C10,Meas low CS,HEX
+REG=2032,Periodic 0.5 H,HEX
+REG=2130,Periodic 1 H,HEX
+REG=2236,Periodic 2 H,HEX
+REG=2334,Periodic 4 H,HEX
+REG=2737,Periodic 10 H,HEX
+REG=E000,Fetch data,HEX
+REG=3093,Break,HEX
+REG=30A2,Soft reset,HEX
+REG=306D,Heater on,HEX
+REG=3066,Heater off,HEX
+REG=F32D,Read status,HEX
+REG=3041,Clear status,HEX

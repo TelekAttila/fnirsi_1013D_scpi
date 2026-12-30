@@ -1,0 +1,16 @@
+# HTU21D / SHT21 / Si7021: commands; the read bytes are high, low (2 status bits) and CRC
+NAME=HTU21D humidity
+SHORT=HTU21D
+PINS=DFN6,DATA,1,SCK,6
+CAT=Sensors
+ADDR=40
+AUTO=0
+REGADDR=1
+AUTOINC=0
+REG=E3,Temp hold,HEX
+REG=E5,RH hold,HEX
+REG=F3,Temp no hold,HEX
+REG=F5,RH no hold,HEX
+REG=E6,Write user reg,HEX
+REG=E7,Read user reg,HEX
+REG=FE,Soft reset,HEX

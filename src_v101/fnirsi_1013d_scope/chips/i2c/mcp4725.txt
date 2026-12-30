@@ -1,0 +1,9 @@
+# MCP4725 DAC: the bytes are command / DAC value (fast write: 4 bit power down + 12 bit value)
+NAME=MCP4725 DAC
+SHORT=MCP4725
+PINS=SOT23-6,SDA,4,SCL,5
+CAT=Converters
+ADDR=60-67
+AUTO=1
+REGADDR=0
+DATA=DAC,HEX

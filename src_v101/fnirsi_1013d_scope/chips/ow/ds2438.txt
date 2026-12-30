@@ -1,0 +1,20 @@
+NAME=DS2438 Battery monitor
+SHORT=DS2438
+PINS=SO8,DQ,8
+FAMILY=26
+CMD=44,Convert T
+CMD=B4,Convert V
+CMD=B8,Recall memory
+CMD=BE,Read scratchpad
+CMD=4E,Write scratchpad
+CMD=48,Copy scratchpad
+# Read scratchpad: the page number, then the 8 bytes of the page (page 0 below) and the CRC
+DATA=BE,0,1,Page,DEC
+DATA=BE,1,1,Status,BITS,-,ADB,NVB,TB,AD,EE,CA,IAD
+DATA=BE,2,2,Temp,S,0.03125,C,3
+DATA=BE,4,2,Voltage,U,0.01,V
+DATA=BE,6,2,Current,S
+DATA=BE,8,1,Threshold,HEX
+DATA=B8,0,1,Page,DEC
+DATA=4E,0,1,Page,DEC
+DATA=48,0,1,Page,DEC

@@ -1,0 +1,9 @@
+NAME=MCP3204 / MCP3208 12 bit ADC
+SHORT=MCP3208
+PINS=DIP16,CLK,13,DOUT,12
+PINS=DIP16,CLK,13,DIN,11
+FRAME=1
+# 3 bytes per conversion. Data line on MOSI: start, SGL and channel; on MISO: the result
+DATA=*,0,1,Start (MOSI),BITS,-,-,-,-,-,Start,SGL,D2
+DATA=*,1,1,Ch MOSI/B11..B8,BITS,D1,D0,-,-,B11,B10,B9,B8
+DATA=*,1,2,Result (MISO),U,1,,0,FFF

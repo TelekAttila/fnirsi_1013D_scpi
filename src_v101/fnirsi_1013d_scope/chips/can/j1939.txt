@@ -1,0 +1,16 @@
+NAME=J1939 basics (engine, source address 00)
+SHORT=J1939
+PINS=Deutsch 9 pin,CAN_H (C),-
+# v1.01c8. 29 bit IDs (priority, PGN, source address 00 = engine), 250 kbit/s, values little endian. Only a few
+# parameter groups of the engine; other source addresses have other IDs (the last byte).
+ORDER=LE
+ID=0CF00400,EEC1 Engine speed
+ID=18FEEE00,ET1 Engine temp
+ID=18FEF100,CCVS Speed
+ID=18FEF200,LFE Fuel economy
+DATA=0CF00400,3,2,Engine speed,U,0.125,rpm
+DATA=0CF00400,2,1,Torque (A-125),U,1,%
+DATA=18FEEE00,0,1,Coolant (A-40),U,1,C
+DATA=18FEEE00,2,2,Oil temp (-273),U,0.03125,C
+DATA=18FEF100,1,2,Wheel speed,U,0.0039,km/h
+DATA=18FEF200,0,2,Fuel rate,U,0.05,L/h

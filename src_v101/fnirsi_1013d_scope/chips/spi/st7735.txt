@@ -1,0 +1,49 @@
+NAME=ST7735 TFT controller (128 x 160)
+SHORT=ST7735
+PINS=module LED SCK SDA A0..,SCL,2,SDA,3
+PINS=module GND VCC SCL SDA..,SCL,3,SDA,4
+# v1.01d5: the chip is on the glass: pins of the two usual 8 pin boards; check the print
+# v1.01c3. The D/C line (command / data) is not seen (2 channels): the first byte of a frame is taken as the command,
+# the bytes after it as its parameters. Pixel data after RAMWR (2C) are shown as data of RAMWR.
+CMD=00,NOP
+CMD=01,SWRESET
+CMD=04,RDDID
+CMD=09,RDDST
+CMD=10,SLPIN
+CMD=11,SLPOUT
+CMD=12,PTLON
+CMD=13,NORON
+CMD=20,INVOFF
+CMD=21,INVON
+CMD=26,GAMSET
+CMD=28,DISPOFF
+CMD=29,DISPON
+CMD=2A,CASET
+CMD=2B,RASET
+CMD=2C,RAMWR
+CMD=2E,RAMRD
+CMD=30,PTLAR
+CMD=34,TEOFF
+CMD=35,TEON
+CMD=36,MADCTL
+CMD=3A,COLMOD
+CMD=B1,FRMCTR1
+CMD=B2,FRMCTR2
+CMD=B3,FRMCTR3
+CMD=B4,INVCTR
+CMD=C0,PWCTR1
+CMD=C1,PWCTR2
+CMD=C2,PWCTR3
+CMD=C3,PWCTR4
+CMD=C4,PWCTR5
+CMD=C5,VMCTR1
+CMD=E0,GMCTRP1
+CMD=E1,GMCTRN1
+DATA=2A,0,2,X start,DEC
+DATA=2A,2,2,X end,DEC
+DATA=2B,0,2,Y start,DEC
+DATA=2B,2,2,Y end,DEC
+DATA=36,0,1,MADCTL,BITS,MY,MX,MV,ML,BGR,MH,-,-
+# COLMOD: 3 = 12 bit, 5 = 16 bit, 6 = 18 bit per pixel
+DATA=3A,0,1,Color mode,HEX
+DATA=26,0,1,Gamma curve,HEX

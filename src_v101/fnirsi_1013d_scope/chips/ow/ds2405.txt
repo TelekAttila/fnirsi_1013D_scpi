@@ -1,0 +1,5 @@
+NAME=DS2405 Addressable switch
+SHORT=DS2405
+PINS=TO-92,DQ,2
+FAMILY=05
+# Match ROM toggles the PIO; no function commands

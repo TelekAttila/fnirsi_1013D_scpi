@@ -1,0 +1,14 @@
+NAME=DS2431 1 Kbit EEPROM
+SHORT=DS2431
+PINS=TO-92,IO,2
+FAMILY=2D
+CMD=0F,Write scratchpad
+CMD=AA,Read scratchpad
+CMD=55,Copy scratchpad
+CMD=F0,Read memory
+DATA=0F,0,2,Address,HEX
+DATA=AA,0,2,Address,HEX
+DATA=AA,2,1,E/S,HEX
+DATA=55,0,2,Address,HEX
+DATA=55,2,1,E/S,HEX
+DATA=F0,0,2,Address,HEX

@@ -1,0 +1,27 @@
+# v1.01d8. JVC: 8.4 + 4.2 ms leader, 16 bits LSB first: address, command. A held key repeats the 16 bits without the leader: those bursts are not decoded (Unknown).
+# Keys (numbers decimal, times in us; see \chips\ir\README.txt and ir_file_format v1.01d8.txt):
+#   NAME=text              the name in the lists (up to 11 characters, the first 7 kept in the settings)
+#   CODING=DISTANCE        DISTANCE: a bit = a mark and the space after it (short space 0, long 1)
+#                          WIDTH: a bit = the length of a mark (short 0, long 1); MANCHESTER: two halves a bit
+#   LEADER=mark,space      the leader before the bits (none: no LEADER line)
+#   REPEAT=mark,space      a repeat code: this leader and the stop mark (a key held)
+#   BIT=a,b,c              DISTANCE: mark, space of a 0, space of a 1; WIDTH: mark of a 0, mark of a 1, space
+#   HALF=t                 MANCHESTER: the half bit;  ONE=MS a 1 is mark then space, ONE=SM space then mark
+#   DOUBLE=n               MANCHESTER: bit n has halves of 2 t (the RC6 toggle bit)
+#   BITS=n[,n..]           the bit counts taken (up to 4, each up to 64)
+#   ORDER=LSB / MSB        which bit of a field comes first;  STOP=1  a stop mark after the bits (DISTANCE needs it)
+#   ADDR=start,len  CMD=start,len  EXT=start,len  MODE=start,len  TOGGLE=start,len
+#                          fields by bit number (0 = the first bit received), len up to 16;
+#                          ADDR@15=7,8: this field only for 15 bit frames
+#   CMDBIT=pos,shift[,INV] bit pos (inverted) added to the command as its bit shift
+#   INVERSE=a,b,len        bits a.. must be the inverse of bits b..;  EQUAL=a,b,len  the same;  FIXED=pos,value
+#   XOR=dest,len,src,src..  bits dest.. must be the XOR of the fields of len bits at src.. (Kaseikyo check byte)
+NAME=JVC
+CODING=DISTANCE
+LEADER=8400,4200
+BIT=526,526,1578
+BITS=16
+ORDER=LSB
+STOP=1
+ADDR=0,8
+CMD=8,8

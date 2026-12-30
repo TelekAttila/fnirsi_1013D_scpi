@@ -1,0 +1,7 @@
+# v1.01d9: made from the List of the decoder
+NAME=Panasonic 0x48
+SHORT=pana48
+CAT=User
+PROTO=Panasonic
+ADDR=48
+KEY=DE,ASPECT

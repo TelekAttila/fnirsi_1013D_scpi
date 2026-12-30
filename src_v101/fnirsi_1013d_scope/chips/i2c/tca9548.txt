@@ -1,0 +1,9 @@
+# TCA9548A / PCA9548A I2C switch: the byte is the mask of the open channels
+NAME=TCA9548A I2C switch
+SHORT=TCA9548
+PINS=TSSOP24,SDA,23,SCL,22
+CAT=I/O
+ADDR=70-77
+AUTO=1
+REGADDR=0
+DATA=Channels,BITS,ch7,ch6,ch5,ch4,ch3,ch2,ch1,ch0

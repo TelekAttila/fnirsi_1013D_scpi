@@ -1,0 +1,5 @@
+NAME=DS2401 / DS2411 / DS1990A Serial number
+SHORT=DS2401
+PINS=TO-92,DQ,2
+FAMILY=01
+# Only the ROM code (Read ROM 33): family, 48 bit serial number, CRC

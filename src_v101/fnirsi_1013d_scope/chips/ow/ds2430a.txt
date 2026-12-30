@@ -1,0 +1,13 @@
+NAME=DS2430A / DS1971 256 bit EEPROM
+SHORT=DS2430A
+PINS=TO-92,DQ,2
+FAMILY=14
+CMD=0F,Write scratchpad
+CMD=AA,Read scratchpad
+CMD=55,Copy scratchpad
+CMD=F0,Read memory
+CMD=66,Read status
+DATA=0F,0,1,Address,HEX
+DATA=AA,0,1,Address,HEX
+DATA=55,0,1,Validation,HEX
+DATA=F0,0,1,Address,HEX

@@ -1,0 +1,10 @@
+NAME=DS1904 / DS2415 RTC
+SHORT=DS1904
+PINS=iButton (lid = DQ),DQ,-
+FAMILY=24
+CMD=66,Read clock
+CMD=99,Write clock
+DATA=66,0,1,Device control,HEX
+DATA=66,1,4,Seconds,U
+DATA=99,0,1,Device control,HEX
+DATA=99,1,4,Seconds,U

@@ -1,0 +1,7 @@
+NAME=MAX6675 Thermocouple to digital
+SHORT=MAX6675
+PINS=SO8,SCK,5,SO,7
+FRAME=1
+# 2 bytes on MISO: bits 14..3 temperature x 0.25 C, bit 2 open thermocouple
+DATA=*,0,1,Temp high,HEX
+DATA=*,0,2,Temperature,U,0.25,C,3,FFF
