@@ -8,6 +8,12 @@ itself a continuation of [pecostm32/FNIRSI_1013D_Firmware](https://github.com/pe
 The scope shows `0.27t` with `SCPI1` under it in the top right corner when this firmware runs.
 `SCPI1` is the version of the remote control interface; it goes up when commands change.
 
+> **This is based on an old upstream version.** v0.27t is the last version of the upstream
+> 0.2x line; the current upstream firmware is the 1.01 line, which is a much larger program
+> with its own boot loader and updater. A port of the remote control to upstream v1.01 is in
+> progress and has not been run on a scope yet. Use this release only if your scope runs the
+> 0.2x firmware.
+
 > No one is responsible for anything, you do everything at your own risk.
 > The firmware runs from the SD card inside the scope; the original FNIRSI firmware in the
 > internal flash is not touched.
