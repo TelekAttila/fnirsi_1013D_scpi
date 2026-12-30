@@ -14,7 +14,7 @@ case "$1" in
 esac
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-SRC="$ROOT/src_v027t/v0.27t clear  usb interface kode/fnirsi_1013d_scope"
+SRC="$ROOT/src_v101/fnirsi_1013d_scope"
 BIN="$SRC/dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin"
 
 cd "$SRC" || exit 1
@@ -34,6 +34,10 @@ fi
 touch variables.h
 
 mkdir -p "$ROOT/dist"
-if [ "$1" = "release" ]; then OUT="$ROOT/dist/scope v0.27t SCPI1.bin"; else OUT="$ROOT/dist/scope v0.27t SCPI1 dev.bin"; fi
+# The name carries the versions from variables.h, like the upstream scope images
+VERSION="$(sed -n 's/^#define VERSION_STRING  *"\([^"]*\)".*/\1/p' variables.h)"
+SUFFIX="$(sed -n 's/^#define VERSION_SUFFIX  *"\([^"]*\)".*/\1/p' variables.h)"
+if [ -z "$VERSION" ] || [ -z "$SUFFIX" ]; then echo "build.sh: version not found in variables.h" >&2; exit 1; fi
+if [ "$1" = "release" ]; then OUT="$ROOT/dist/scope $VERSION $SUFFIX.bin"; else OUT="$ROOT/dist/scope $VERSION $SUFFIX dev.bin"; fi
 cp "$BIN" "$OUT" || exit 1
 echo "build.sh: $1 build -> $OUT ($(wc -c < "$OUT") bytes)"

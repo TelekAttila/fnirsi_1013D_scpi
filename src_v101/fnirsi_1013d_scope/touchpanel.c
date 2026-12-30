@@ -14,6 +14,9 @@
 #include "variables.h"
 #include "touchpanel.h"
 #include "scope_functions.h"   //v1.01f9: usb_screenshot_service
+#include "timer.h"
+#include "usb_interface.h"
+#include "usb_host.h"
 
 //----------------------------------------------------------------------------------------------------------------------------------
 
@@ -184,10 +187,55 @@ void tp_i2c_wait_for_touch_release(void)
 
 //----------------------------------------------------------------------------------------------------------------------------------
 
+//Simulated touch, set through the "#TOUCH" USB command
+static uint8  simulated_touch_active = 0;
+static uint32 simulated_touch_end;
+static uint16 simulated_touch_x;
+static uint16 simulated_touch_y;
+
+void tp_simulate_touch(uint32 x, uint32 y, uint32 milliseconds)
+{
+  simulated_touch_x      = (uint16)x;
+  simulated_touch_y      = (uint16)y;
+  simulated_touch_end    = timer0_get_ticks() + milliseconds;
+  simulated_touch_active = 1;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
 void tp_i2c_read_status(void)
 {
   uint8  status;
   uint8  data[4];
+
+  //Remote control: handle USB commands here too. Menus wait for touch in their own loops and do
+  //not return to the main loop while open, so this is the one place every such loop passes through.
+  //(usb_CDC_service does not nest: a command handler that reads the touch panel ends up here again.)
+  if((USB_CH340 == 1) && !usb_host_active())
+  {
+    usb_CDC_service();
+  }
+
+  //A simulated touch takes the place of the panel for as long as it lasts
+  if(simulated_touch_active)
+  {
+    if(timer0_get_ticks() < simulated_touch_end)
+    {
+      xtouch    = simulated_touch_x;
+      ytouch    = simulated_touch_y;
+      havetouch = 1;
+    }
+    else
+    {
+      //Time is up: report the release, same values as the panel code below uses for it
+      simulated_touch_active = 0;
+      xtouch    = 800;
+      ytouch    = 480;
+      havetouch = 0;
+    }
+
+    return;
+  }
 
   //Read the status of the touch panel
   tp_i2c_read_data(TP_DEVICE_ADDR, TP_STATUS_REG, &status, 1);

@@ -52,6 +52,12 @@ void timer0_irq_handler(void);
 
 uint32 timer0_get_ticks(void);
 
+//Hardware watchdog (remote control: start guard of development builds, "#RESET" and "#FEL")
+void watchdog_start(void);
+void watchdog_feed(void);
+void watchdog_stop(void);
+void watchdog_reset_now(void);
+
 void timer0_delay(uint32 timeout);
 
 //----------------------------------------------------------------------------------------------------------------------------------

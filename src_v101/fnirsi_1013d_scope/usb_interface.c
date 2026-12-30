@@ -12,6 +12,7 @@
 #include "PC_interface.h"
 #include "usb_host.h"     //v1.01g0
 #include "generator.h"    //v1.01g2: glog_tick
+#include "remote.h"       //remote control: '#' commands and SCPI
 
 #include <string.h>
 
@@ -1630,7 +1631,7 @@ static void usb_device_CDC_irq_body(void)
 char line[128];
 
 // extern alebo definícia štruktúry (ak nie je v .h)
-#define RX_BUFFER_SIZE 128
+#define RX_BUFFER_SIZE 320      //remote control: room for a "#FWBUF" line with 128 data bytes as hex
 static char rx_buffer[RX_BUFFER_SIZE];
 static uint32 rx_index = 0;
 
@@ -1793,17 +1794,29 @@ void usb_CDC_service(void)
 {
   int16 rx;
 
+  //Remote control: this function is also called from the touch panel poll (menus), and a command
+  //handler can end up there. No nesting: the line being handled is still in rx_buffer.
+  static uint8 busy = 0;
+  static uint8 last_was_cr = 0;
+
+  if(busy)
+    return;
+
+  busy = 1;
+
   //v1.01g0: in USB Host mode (generator on the scope's USB) only the host is looked after
   if(usb_host_active())
   {
     usb_host_poll();
     glog_tick();   //v1.01g2: generator log file now and then
+    busy = 0;
     return;
   }
 
   //Only in the serial mode
   if(USB_CH340 != 1)
   {
+    busy = 0;
     return;
   }
 
@@ -1820,7 +1833,8 @@ void usb_CDC_service(void)
 
     uint32 open = usb_connect && (dtr_state || rts_state);     //the port opened (not only the bus reset)
 
-    if(open && !ready_sent)
+    //Remote control: not while the scope presents itself as another instrument ("#IDN,RIGOL")
+    if(open && !ready_sent && !remote_quiet())
     {
       timer0_delay(50);     //the PC is ready to read
       usb_CDC_send_text("#READY DSO1013D-scope " VERSION_STRING "\n");
@@ -1841,7 +1855,24 @@ void usb_CDC_service(void)
 
     if((ch_in == '\n') || (ch_in == '\r'))
     {
+      //Remote control: the LF of a CR LF line end is not a second, empty line
+      if((ch_in == '\n') && last_was_cr)
+      {
+        last_was_cr = 0;
+        continue;
+      }
+
+      last_was_cr = (ch_in == '\r');
+
       rx_buffer[rx_index] = 0;
+
+      //Remote control: '#' commands and SCPI
+      if(remote_is_command(rx_buffer))
+      {
+        rx_index = 0;
+        remote_execute(rx_buffer);
+        continue;
+      }
 
       //1) Empty line: list all the values
       if(rx_index == 0)
@@ -1919,10 +1950,15 @@ void usb_CDC_service(void)
 
       rx_index = 0;
     }
-    else if(rx_index < (sizeof(rx_buffer) - 1))
+    else
     {
-      //Normal character
-      rx_buffer[rx_index++] = ch_in;
+      last_was_cr = 0;
+
+      if(rx_index < (sizeof(rx_buffer) - 1))
+      {
+        //Normal character
+        rx_buffer[rx_index++] = ch_in;
+      }
     }
   }
 
@@ -1932,6 +1968,8 @@ void usb_CDC_service(void)
 #endif
   //v1.01f9: the screen copied in the interrupt is written to \picture
   usb_screenshot_service();
+
+  busy = 0;
 }
 
 //***************************************************************************

@@ -27,6 +27,7 @@
 #include "usb_interface.h"
 #include "cdc_class.h"
 #include "PC_interface.h"
+#include "remote.h"
 
 #include "arm32.h"
 #if 0 //v1.01l8: the whole DRAM is cached, the ranges are not needed
@@ -128,10 +129,75 @@ static void mmu_setup(void)
 
 //----------------------------------------------------------------------------------------------------------------------------------
 
+//Remote control: start guard for builds loaded through the "#FEL" USB command. See DEV_FEL_SESSION_GUARD in variables.h
+
+#define BOOT_CHOICE_OFFSET       0x1F        //Byte in the display configuration sector the boot loader reads
+#define BOOT_CHOICE_MENU         4           //Show the boot menu with the scope selected
+#define BOOT_CHOICE_FEL          2           //Go straight to FEL mode
+
+#define DEV_SESSION_TIMEOUT      30000       //Milliseconds to wait for the first USB command
+
+static uint8  dev_session_pending  = 0;
+static uint32 dev_session_deadline = 0;
+
+//Put a FEL boot choice left on the SD card by the "#FEL" command back to the boot menu. Boot loaders
+//before v0.9 leave the value in place, which would send every following start into FEL.
+//Only the card is changed here, not the copy of the sector the boot loader left in memory.
+static void restore_boot_choice(void)
+{
+  static uint8 sector[512];
+
+  if((sd_card_read(DISPLAY_CONFIG_SECTOR, 1, sector) == SD_OK) && (sector[BOOT_CHOICE_OFFSET] == BOOT_CHOICE_FEL))
+  {
+    sector[BOOT_CHOICE_OFFSET] = BOOT_CHOICE_MENU;
+    sd_card_write(DISPLAY_CONFIG_SECTOR, 1, sector);
+  }
+}
+
+#if DEV_FEL_SESSION_GUARD
+static void dev_session_end(void)
+{
+  dev_session_pending = 0;
+  restore_boot_choice();
+  watchdog_stop();
+}
+
+static void dev_session_poll(void)
+{
+  if(dev_session_pending)
+  {
+    watchdog_feed();
+
+    //Nobody on the USB side: carry on as a normal standalone start
+    if(timer0_get_ticks() > dev_session_deadline)
+    {
+      dev_session_end();
+    }
+  }
+}
+#endif
+
+void dev_session_confirm(void)
+{
+#if DEV_FEL_SESSION_GUARD
+  if(dev_session_pending)
+  {
+    dev_session_end();
+  }
+#endif
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
 int main(void)
 {
   //Initialize data in BSS section
   memset(&BSS_START, 0, &BSS_END - &BSS_START);
+
+#if DEV_FEL_SESSION_GUARD
+  //Cover the whole start, also the part before the SD card can tell how the build was started
+  watchdog_start();
+#endif
 
   //Initialize the clock system
   sys_clock_init();
@@ -207,9 +273,45 @@ int main(void)
     display_set_font(&font_3);
     display_text(30, 50, "SD ERROR");
 
+#if DEV_FEL_SESSION_GUARD
+    //Without the card there is no boot choice to come back to, so no point in resetting
+    watchdog_stop();
+#endif
+
     //On error just hang
     while(1);
   }
+
+#if DEV_FEL_SESSION_GUARD
+  //Development build. It is loaded over FEL, so the boot loader has not put the display configuration
+  //sector into its fixed place in memory; the boot settings code writes that copy back to the card as a
+  //whole, so it is loaded here. A boot choice of 2 in it means the "#FEL" USB command asked for FEL mode:
+  //then the choice and the watchdog stay until the PC is heard (see variables.h).
+  {
+    uint8 *config = (uint8 *)0x81BFFC00;
+
+    if((sd_card_read(DISPLAY_CONFIG_SECTOR, 1, config) == SD_OK) && (config[BOOT_CHOICE_OFFSET] == BOOT_CHOICE_FEL))
+    {
+      dev_session_pending  = 1;
+      dev_session_deadline = timer0_get_ticks() + DEV_SESSION_TIMEOUT;
+      watchdog_feed();
+
+      //The copy in memory carries the choice the card gets back when the guard ends
+      config[BOOT_CHOICE_OFFSET] = BOOT_CHOICE_MENU;
+    }
+    else
+    {
+      //Any other start: a reset would not lead back to FEL, so the watchdog has no use
+      watchdog_stop();
+    }
+  }
+#else
+  restore_boot_choice();
+#endif
+
+#if DEV_TEST_HANG_AT_START
+  while(1);
+#endif
 
   //Setup the touch panel interface
   tp_i2c_setup();
@@ -227,6 +329,12 @@ int main(void)
   //v1.01c3: is there a clock chip (ACK and valid time registers)
   rtc_probe();
   //if (dev_mode)
+#if DEV_FORCE_SERIAL_MODE
+  //Development build: always start in USB serial mode (see variables.h). Only the value
+  //in memory is changed here; it reaches the card only if the settings get saved later.
+  USB_CH340 = 1;
+#endif
+
   //Setup the USB interface
   usb_device_init();
    
@@ -380,6 +488,10 @@ int main(void)
     
     //v1.01f8: CDC (USB serial) commands are handled here, outside the USB interrupt
     usb_CDC_service();
+
+#if DEV_FEL_SESSION_GUARD
+    dev_session_poll();
+#endif
 
     //Handle the touch panel input
     touch_handler();

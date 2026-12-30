@@ -70,8 +70,10 @@ OBJECTFILES= \
 	${OBJECTDIR}/memset.o \
 	${OBJECTDIR}/menu.o \
 	${OBJECTDIR}/power_and_battery.o \
+	${OBJECTDIR}/remote.o \
 	${OBJECTDIR}/ref_and_math.o \
 	${OBJECTDIR}/scope_functions.o \
+	${OBJECTDIR}/scpi.o \
 	${OBJECTDIR}/sd_card_interface.o \
 	${OBJECTDIR}/sin_cos_math.o \
 	${OBJECTDIR}/spectrum.o \
@@ -281,6 +283,11 @@ ${OBJECTDIR}/power_and_battery.o: power_and_battery.c
 	${RM} "$@.d"
 	$(COMPILE.c) -g -MMD -MP -MF "$@.d" -o ${OBJECTDIR}/power_and_battery.o power_and_battery.c
 
+${OBJECTDIR}/remote.o: remote.c
+	${MKDIR} -p ${OBJECTDIR}
+	${RM} "$@.d"
+	$(COMPILE.c) -g -MMD -MP -MF "$@.d" -o ${OBJECTDIR}/remote.o remote.c
+
 ${OBJECTDIR}/ref_and_math.o: ref_and_math.c
 	${MKDIR} -p ${OBJECTDIR}
 	${RM} "$@.d"
@@ -290,6 +297,11 @@ ${OBJECTDIR}/scope_functions.o: scope_functions.c
 	${MKDIR} -p ${OBJECTDIR}
 	${RM} "$@.d"
 	$(COMPILE.c) -g -MMD -MP -MF "$@.d" -o ${OBJECTDIR}/scope_functions.o scope_functions.c
+
+${OBJECTDIR}/scpi.o: scpi.c
+	${MKDIR} -p ${OBJECTDIR}
+	${RM} "$@.d"
+	$(COMPILE.c) -g -MMD -MP -MF "$@.d" -o ${OBJECTDIR}/scpi.o scpi.c
 
 ${OBJECTDIR}/sd_card_interface.o: sd_card_interface.c
 	${MKDIR} -p ${OBJECTDIR}

@@ -18,8 +18,16 @@
 
 #define VERSION_STRING             "v1.01m5" // Settings and Diagnostics switch button first in the tab bars
 
+//Marks this fork: the upstream firmware plus the USB remote control (SCPI and '#' commands). The number
+//is the version of that remote control interface; raise it when commands change. It is shown
+//under the version on the screen and after it in the SCPI *IDN? reply. Kept apart from
+//VERSION_STRING because that one is also written into saved files and read by the updater.
+#define VERSION_SUFFIX             "SCPI2"
+#define VERSION_STRING_FULL        VERSION_STRING " " VERSION_SUFFIX
+
 #define VERSION_STRING_XPOS             698  //690//681
-#define VERSION_STRING_YPOS              24
+#define VERSION_STRING_YPOS              21
+#define VERSION_SUFFIX_YPOS              32    //Second line, under the version
 
 //----------------------------------------------------------------------------------------------------------------------------------
 //Defines
@@ -114,6 +122,31 @@
 
 #define SETTINGS_SECTOR                 709    //old 700 Location of the settings on the SD card for now
 #define DISPLAY_CONFIG_SECTOR           710
+
+//Kind of build: 1 a development build that is loaded into RAM over FEL, 0 a release build that
+//is installed on the SD card. Chosen on the make command line (build.sh does that):
+//  make build EXTRA_CFLAGS=-DDEV_BUILD=0
+#ifndef DEV_BUILD
+#define DEV_BUILD                       1
+#endif
+
+//Development builds: 1 forces USB serial (CDC) mode on at every start, whatever the saved
+//menu setting says, so a build loaded over FEL is always reachable from the PC. Such a
+//build cannot act as USB mass storage.
+#define DEV_FORCE_SERIAL_MODE           DEV_BUILD
+
+//Development builds: 1 guards the start of a build that was loaded through the "#FEL" USB
+//command. Such a start finds boot choice 2 (FEL) still on the SD card. The guard leaves it
+//there and runs the hardware watchdog until the PC sends its first command, so a build
+//that hangs while starting resets itself and comes back in FEL mode with nobody touching
+//the scope. The first command received (or 30 seconds without one) ends the guard: the
+//boot choice goes back to 4 (boot menu) and the watchdog is switched off.
+//With 0 only a leftover FEL boot choice is put back to 4 at start; the watchdog is never used.
+#define DEV_FEL_SESSION_GUARD           DEV_BUILD
+
+//Test aid for the guard above: 1 makes the build hang on purpose right after the SD card
+//is mounted. Must be 0 in any build that is meant to run.
+#define DEV_TEST_HANG_AT_START          0
 #define STARTUP_CONFIG_ADDRESS          ((volatile uint8 *)0x81BFFC1F) //0-PECO, 1-Update, 2-FEL, >3 menu
                                                //configuration_data         file_setup 
 #define CHANNEL1_SETTING_OFFSET          8     //24 all, used 11*16bit=11   used 21*16bit

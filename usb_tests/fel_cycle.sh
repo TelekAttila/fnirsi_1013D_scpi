@@ -4,14 +4,15 @@
 #   2. load the freshly built firmware into RAM with xfel and start it
 #   3. wait until the scope is back as a serial port
 #
-# Usage: sh fel_cycle.sh [COM port]      (default COM6)
+# Usage: sh fel_cycle.sh [COM port] [firmware file]
+#   default COM6 and the development build of the v1.01 tree
 # Exit code: 0 the new build answers on the serial port, 2 it did not and the scope is back
 # in FEL mode (ready for another load), 1 anything else.
 
 PORT="${1:-COM6}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 XFEL="$ROOT/tools/xfel/xfel.exe"
-BIN="$ROOT/src_v027t/v0.27t clear  usb interface kode/fnirsi_1013d_scope/dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin"
+BIN="${2:-$ROOT/src_v101/fnirsi_1013d_scope/dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin}"
 SEND="$(cygpath -w "$ROOT/usb_tests/send_command.ps1")"
 
 in_fel() { "$XFEL" version 2>/dev/null | grep -q AWUSBFEX; }

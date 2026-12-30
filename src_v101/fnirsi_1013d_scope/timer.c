@@ -62,3 +62,44 @@ void timer0_delay(uint32 timeout)
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
+
+//----------------------------------------------------------------------------------------------------------------------------------
+//Hardware watchdog, used by the remote control code
+
+void watchdog_start(void)
+{
+  //Whole system reset when the watchdog is not fed for 16 seconds (longest interval)
+  *WDOG_CFG_REG  = 1;
+  *WDOG_MODE_REG = (11 << 4) | 1;
+  *WDOG_CTRL_REG = (0xA57 << 1) | 1;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
+void watchdog_feed(void)
+{
+  //Restart the watchdog interval
+  *WDOG_CTRL_REG = (0xA57 << 1) | 1;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
+void watchdog_stop(void)
+{
+  *WDOG_MODE_REG = 0;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+
+void watchdog_reset_now(void)
+{
+  //Immediate whole system reset, the same register sequence as the Reboot of the diagnostics page
+  *WDOG_CFG_REG  = 1;                         //the whole system
+  *WDOG_MODE_REG = (0 << 4) | 1;              //shortest interval, enabled
+  *WDOG_CTRL_REG = (0xA57 << 1) | 1;          //start counting from now
+
+  //Wait for the watchdog to fire
+  while(1);
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
