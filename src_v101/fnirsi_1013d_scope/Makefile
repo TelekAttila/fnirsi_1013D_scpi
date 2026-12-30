@@ -74,66 +74,10 @@ build: .build-post
 .build-post: .build-impl
 # Add your post 'build' code here...
 	arm-none-eabi-objcopy -O binary dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.elf dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin
-	
-#	chmod a+rwx dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin
- 
- 
-# Fix the BROM header
-	./mksunxi dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin
-#	
-#	cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d.bin ../../FNIRSI_1013D_Firmware-main/firmware_Atlan_Peco/scope.bin
-# for bootloader files
 
-	@echo ">>> Removing old updater versions..."
-	rm -f "../../FNIRSI_1013D_Firmware-main/firmware_Atlan_Peco/scope v"*.bin
-	#- rm -f "/media/dk/6741-6DAB/firmware Atlan & PECO/scope v"*.bin
-	- rm -f "/media/dk/5229-1580/firmware Atlan & PECO/scope v"*.bin
-	- rm -f "/media/dk/524A-7973/firmware Atlan & PECO/scope v"*.bin
-	- rm -f "/media/dk/B80A-91C3/firmware Atlan & PECO/scope v"*.bin
-	- rm -f "/media/dk/5E68-CCE0/firmware Atlan & PECO/scope v"*.bin
-	- rm -f "/media/dk/DEC9-B9E1/firmware Atlan & PECO/scope v"*.bin
-	- rm -f "/media/dk/4A2D-7E3D/firmware Atlan & PECO/scope v"*.bin
-	
-	
-	
-# Skopírovať výsledný binárny súbor s pridanou verziou v názve
-	@echo ">>> VERSION DETECTED: $(VERSION_STRING)"
-	cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin \
-		"../../FNIRSI_1013D_Firmware-main/firmware_Atlan_Peco/scope $(VERSION_STRING).bin"
-		
-	#- cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin "/media/dk/6741-6DAB/firmware Atlan & PECO/scope $(VERSION_STRING).bin"
-	- cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin "/media/dk/5229-1580/firmware Atlan & PECO/scope $(VERSION_STRING).bin"
-	- cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin "/media/dk/524A-7973/firmware Atlan & PECO/scope $(VERSION_STRING).bin"
-	- cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin "/media/dk/B80A-91C3/firmware Atlan & PECO/scope $(VERSION_STRING).bin"
-	- cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin "/media/dk/5E68-CCE0/firmware Atlan & PECO/scope $(VERSION_STRING).bin"
-	- cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin "/media/dk/DEC9-B9E1/firmware Atlan & PECO/scope $(VERSION_STRING).bin"
-	- cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin "/media/dk/4A2D-7E3D/firmware Atlan & PECO/scope $(VERSION_STRING).bin"
-	
-	@echo ">>> Created: scope $(VERSION_STRING).bin"
-	@echo ">>> Updating the chips folder on the SD cards that are mounted (only files whose content changed)..."
-	#- [ -d "/media/dk/6741-6DAB" ] && rsync -rtc --modify-window=2 chips/ "/media/dk/6741-6DAB/chips/"
-	- [ -d "/media/dk/5229-1580" ] && rsync -rtc --modify-window=2 chips/ "/media/dk/5229-1580/chips/"
-	- [ -d "/media/dk/524A-7973" ] && rsync -rtc --modify-window=2 chips/ "/media/dk/524A-7973/chips/"
-	- [ -d "/media/dk/B80A-91C3" ] && rsync -rtc --modify-window=2 chips/ "/media/dk/B80A-91C3/chips/"
-	- [ -d "/media/dk/5E68-CCE0" ] && rsync -rtc --modify-window=2 chips/ "/media/dk/5E68-CCE0/chips/"
-	- [ -d "/media/dk/DEC9-B9E1" ] && rsync -rtc --modify-window=2 chips/ "/media/dk/DEC9-B9E1/chips/"
-	- [ -d "/media/dk/4A2D-7E3D" ] && rsync -rtc --modify-window=2 chips/ "/media/dk/4A2D-7E3D/chips/"
-
-	#cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin ../../FNIRSI_1013D_Firmware-main/firmware_Atlan_Peco/scope.bin
-	#cp dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin "/media/dk/6741-6DAB/firmware Atlan & PECO/scope.bin"
-
-#	chmod a+rwx dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin
-#	chmod a+rwx dist/Debug/GNU_ARM-Linux/fnirsi_1013d.bin
-
-
-# SD card package
-	./flashfilepacker -o dist/Debug/GNU_ARM-Linux/fnirsi_1013d.bin -i dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin -l 0x5BC00
-# 	./flashfilepacker -o dist/Debug/GNU_ARM-Linux/fnirsi_1013d.bin -i dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin -l 0x8000 0x5BC00
-
-# Auto load firmware with FEL
-	sudo ./dist/Debug/GNU_ARM-Linux/sunxi-fel -p write 0x7FFFFFE0 dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin exe 0x80000000
-
-
+# Fix the BROM header. mksunxi is a Python script here (the upstream one is a Linux program);
+# the upstream steps that copied the result to the author's folders and SD cards are left out.
+	python mksunxi dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin
 
 # clean
 clean: .clean-post

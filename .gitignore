@@ -13,3 +13,6 @@ build.log
 
 # Python cache
 __pycache__/
+
+# NetBeans dependency list written by make
+.dep.inc

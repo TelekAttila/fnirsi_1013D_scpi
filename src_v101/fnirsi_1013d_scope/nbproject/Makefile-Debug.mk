@@ -59,6 +59,7 @@ OBJECTFILES= \
 	${OBJECTDIR}/generator.o \
 	${OBJECTDIR}/icons.o \
 	${OBJECTDIR}/interrupt.o \
+	${OBJECTDIR}/libc_compat.o \
 	${OBJECTDIR}/logic_analyzer.o \
 	${OBJECTDIR}/logic_analyzer_decoders.o \
 	${OBJECTDIR}/logic_analyzer_display.o \
@@ -86,7 +87,7 @@ OBJECTFILES= \
 
 
 # C Compiler Flags
-CFLAGS=-Wall -Wno-write-strings -Wno-char-subscripts -fno-stack-protector -DNO_STDLIB=1 -mcpu='arm926ej-s' -O3 -mfloat-abi=soft
+CFLAGS=-Wall -Wno-write-strings -Wno-char-subscripts -fno-stack-protector -fno-builtin -DNO_STDLIB=1 -mcpu='arm926ej-s' -O3 -mfloat-abi=soft ${EXTRA_CFLAGS}
 
 # CC Compiler Flags
 CCFLAGS=
@@ -228,6 +229,11 @@ ${OBJECTDIR}/interrupt.o: interrupt.c
 	${MKDIR} -p ${OBJECTDIR}
 	${RM} "$@.d"
 	$(COMPILE.c) -g -MMD -MP -MF "$@.d" -o ${OBJECTDIR}/interrupt.o interrupt.c
+
+${OBJECTDIR}/libc_compat.o: libc_compat.c
+	${MKDIR} -p ${OBJECTDIR}
+	${RM} "$@.d"
+	$(COMPILE.c) -g -MMD -MP -MF "$@.d" -o ${OBJECTDIR}/libc_compat.o libc_compat.c
 
 ${OBJECTDIR}/logic_analyzer.o: logic_analyzer.c
 	${MKDIR} -p ${OBJECTDIR}
