@@ -387,8 +387,13 @@ void usb_CDC_in_ep_callback(void)
         if (count == 0)
             break;  // nothing more to send
 
-        if (count > maxp)
-            count = maxp;
+        //Remote control: never a full size packet. With full 512 byte packets whole packets got lost
+        //whenever the PC program read slower than the scope sent (Windows usbser, screen picture
+        //through PyVISA); the scope had sent them all. A packet one byte short ends the PC's read
+        //request each time, and nothing is lost then. Measured: 768082 bytes complete with a slow
+        //reader, against 40 to 76 kB missing before.
+        if (count > (maxp - 1))
+            count = maxp - 1;
 
         // Wait for the endpoint to become free, with a time limit
         uint32 start = timer0_get_ticks();

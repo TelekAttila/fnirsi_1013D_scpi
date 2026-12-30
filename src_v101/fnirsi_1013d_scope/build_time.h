@@ -3,7 +3,7 @@
 #define COMPILE_YEAR 26
 #define COMPILE_MONTH 12
 #define COMPILE_DAY 30
-#define COMPILE_HOUR 17
-#define COMPILE_MIN 54
-#define COMPILE_SEC 30
+#define COMPILE_HOUR 18
+#define COMPILE_MIN 12
+#define COMPILE_SEC 59
 #endif
