@@ -1,18 +1,18 @@
-# FNIRSI-1013D firmware with USB remote control (v0.27t SCPI1)
+# FNIRSI-1013D firmware with USB remote control (v1.01m5 SCPI2)
 
 Alternative firmware for the FNIRSI-1013D tablet oscilloscope that can be controlled from a PC
 over the USB cable: settings, run/stop, waveform download in volts and seconds, screenshots.
 
-It is a fork of [Atlan4/Fnirsi1013D](https://github.com/Atlan4/Fnirsi1013D) v0.27t, which is
+It is a fork of [Atlan4/Fnirsi1013D](https://github.com/Atlan4/Fnirsi1013D) v1.01m5, which is
 itself a continuation of [pecostm32/FNIRSI_1013D_Firmware](https://github.com/pecostm32/FNIRSI_1013D_Firmware).
-The scope shows `0.27t` with `SCPI1` under it in the top right corner when this firmware runs.
-`SCPI1` is the version of the remote control interface; it goes up when commands change.
+The scope shows `1.01m5` with `SCPI2` under it in the top right corner when this firmware runs.
+`SCPI2` is the version of the remote control interface; it goes up when commands change.
 
-> **This is based on an old upstream version.** v0.27t is the last version of the upstream
-> 0.2x line; the current upstream firmware is the 1.01 line, which is a much larger program
-> with its own boot loader and updater. A port of the remote control to upstream v1.01 is in
-> progress and has not been run on a scope yet. Use this release only if your scope runs the
-> 0.2x firmware.
+> **Two lines.** `SCPI2` is the remote control on the upstream 1.01 line (this branch). The
+> earlier `SCPI1` is the same on upstream v0.27t, the last version of the 0.2x line; it is the
+> release `v0.27t-SCPI1` and its source is still here in `src_v027t/`. The two firmware lines do
+> not read each other's saved settings: after changing from one to the other the scope starts
+> with default settings.
 
 > No one is responsible for anything, you do everything at your own risk.
 > The firmware runs from the SD card inside the scope; the original FNIRSI firmware in the
@@ -28,6 +28,8 @@ The scope shows `0.27t` with `SCPI1` under it in the top right corner when this 
   (raw screenshot, simulated touch, restart into FEL mode).
 - **Waveform download with scaling data**, so samples can be converted to volts and seconds
   exactly the way the scope calculates its own on-screen measurements.
+- **Measurements and averaging** (SCPI2): the scope's own measurement values (Vmax, Vpp, RMS,
+  frequency, duty cycle and so on) and the averaging setting through SCPI.
 - **A hands-off development loop**: build, load into RAM over USB (FEL), test, without touching
   the scope or its SD card.
 
@@ -37,7 +39,8 @@ Building, loading and the pitfalls found on the way: [docs/DEVELOPMENT.md](docs/
 ## Quick start
 
 The scope has to run this firmware (see [Installing](#installing)) with USB serial mode on.
-It then appears on the PC as a serial port (USB ID `0483:5740`; `COM6` in the examples).
+It then appears on the PC as a serial port (USB ID `0483:5740`; `COM6` in the examples; the
+number is whatever Windows gives it).
 Baud rate and other serial settings do not matter.
 
 ```
@@ -50,7 +53,7 @@ import pyvisa
 scope = pyvisa.ResourceManager("@py").open_resource("ASRL6::INSTR")   # COM6
 scope.read_termination = scope.write_termination = "\n"
 
-print(scope.query("*IDN?"))                 # FNIRSI,1013D,0,v0.27t SCPI1
+print(scope.query("*IDN?"))                 # FNIRSI,1013D,0,v1.01m5 SCPI2
 scope.write(":CHAN1:SCAL 1")                # 1 V/div
 scope.write(":TIM:SCAL 0.001")              # 1 ms/div
 scope.write(":STOP")
@@ -63,6 +66,8 @@ raw = scope.query_binary_values(":WAV:DATA?", datatype="B")
 volts = [(sample - yorigin - yref) * yinc for sample in raw]
 times = [xorigin + i * xinc for i in range(len(raw))]   # 0 is the trigger point
 scope.write(":RUN")
+
+print(scope.query(":MEAS:FREQ? CHAN1"), scope.query(":MEAS:VPP? CHAN1"))
 ```
 
 Ready-made scripts are in [`usb_tests/`](usb_tests):
@@ -71,7 +76,7 @@ Ready-made scripts are in [`usb_tests/`](usb_tests):
 |---|---|
 | `scpi_test.py <COM>` | Checks every SCPI command (set, read back, restore), waveform and error handling |
 | `scpi_screenshot.py <COM> <file>` | Screenshot through SCPI (about 10 s with pyvisa-py) |
-| `screenshot.py <COM> <file.png>` | Screenshot through the `#SCREEN` command (about 1.6 s) |
+| `screenshot.py <COM> <file.png>` | Screenshot through the `#SCREEN` command (about 0.3 s) |
 | `waveform.py <COM> <file.csv>` | Waveform of both channels as CSV in volts and seconds (`#WAVE`) |
 | `sigrok_capture.sh <COM> <file> [frames] [format]` | Capture with sigrok-cli |
 | `send_command.ps1 -Command "<text>"` | Send one command line and print the reply |
@@ -81,12 +86,20 @@ Ready-made scripts are in [`usb_tests/`](usb_tests):
 
 ## Status
 
-Checked on one FNIRSI-1013D (boot loader v0.05 on the card) with a 1 kHz calibration signal:
+Checked on one FNIRSI-1013D with the original FNIRSI FPGA (boot loader v0.7 on the card) and
+its 1 kHz calibration signal:
 
-- All SCPI and `#` commands listed in the reference, through PyVISA.
+- The SCPI commands of the reference through PyVISA (`scpi_test.py`), the `#SET` commands,
+  `#WAVE`, `#SCREEN`, `#TOUCH`.
 - Voltages from the downloaded waveform equal the scope's own Vmin/Vmax/Vpp readings.
-- Time axis and trigger point: 1000 Hz measured, trigger edge within one sample of the reported index.
-- sigrok-cli 0.8.0-git: scan, reading the settings, capturing frames, setting time base and volt/div.
+- Measurements: 1000 Hz, 1 ms period, 50 % duty; the voltage items agree with the samples.
+- Screenshot through PyVISA, and a deliberately slow reader: every byte arrives.
+- sigrok-cli: capturing frames.
+- The release build runs from the scope's SD card.
+
+Not checked on 1.01: the voltage accuracy against a known DC level (the test scope ran on default
+settings without a baseline calibration, and the calibration signal sat about 1.2 V low with DC
+coupling), setting time base and volt/div from sigrok, PulseView.
 
 Known limits:
 
@@ -94,12 +107,16 @@ Known limits:
 - The trigger level in volts and the channel offset assume that zero volts is at the channel's
   trace marker; this was not checked against a known DC level.
 - Settings changed over USB are not saved to the card; after a restart the saved ones are back.
-- PulseView finds the scope and reads its settings (same driver as sigrok-cli); capturing in its
-  window was not checked. ngscopeclient was not tried.
+- The functions that need the FPGA image of the upstream project (record lengths above 3000
+  samples, signal generator, trigger hold-off, external trigger) have no remote commands, apart
+  from `:ACQuire:MDEPth`, which could only be tested with 3000 samples.
+- Measurements are not available in roll mode.
+- With SCPI1 on v0.27t PulseView found the scope and read its settings; capturing in its window
+  was not checked. ngscopeclient was not tried.
 - Starting from the SD card works: the test device runs the release build from its card, with
-  the upstream boot loader v0.7 and updater v0.02r. It was converted from the old card layout
-  (boot loader v0.05, scope v0.26v7) over USB with `sd_install.py convert`. Restarts were done
-  through the watchdog (`#RESET`); the upstream updater on the card was not started.
+  the upstream boot loader v0.7 and updater v0.02r. Restarts were done through the watchdog
+  (`#RESET`). The current upstream boot loader (v1.2), updater and migration tool were not tried,
+  and neither was the updater on the card.
 - The remote commands are handled in the main loop and while a menu waits for touch. A build
   that hangs stops answering; there is no watchdog once the first command has been received.
 
@@ -109,8 +126,8 @@ Needed: `arm-none-eabi-gcc` (tested with Arm GNU Toolchain 14.2.Rel1), GNU make,
 and a POSIX shell (Git Bash on Windows).
 
 ```
-sh build.sh release      # for installing on the SD card  -> dist/scope v0.27t SCPI1.bin
-sh build.sh dev          # for loading into RAM over FEL  -> dist/scope v0.27t SCPI1 dev.bin
+sh build.sh release      # for installing on the SD card  -> dist/scope v1.01m5 SCPI2.bin
+sh build.sh dev          # for loading into RAM over FEL  -> dist/scope v1.01m5 SCPI2 dev.bin
 ```
 
 The two kinds differ in `DEV_BUILD` (see `variables.h`):
@@ -119,14 +136,14 @@ The two kinds differ in `DEV_BUILD` (see `variables.h`):
 |---|---|---|
 | USB | Always a serial port; the scope cannot be a USB drive | The menu setting decides |
 | Start | A build started through `#FEL` that hangs while starting resets itself back into FEL mode | No watchdog |
+| Settings it cannot read (other firmware line) | Uses defaults, leaves the card alone, shows no notice | Uses defaults, writes them to the card, shows a notice that waits for a touch |
 
 A plain `make build` in the firmware folder gives a development build in
-`dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin`. The last step of the upstream makefile copies
-the file to a folder that does not exist here; that error is harmless.
+`dist/Debug/GNU_ARM-Linux/fnirsi_1013d_scope.bin`.
 
 ## Installing
 
-**Running it without installing (what has been tested):** put the scope into FEL mode (FEL
+**Running it without installing:** put the scope into FEL mode (FEL
 button of the boot menu, or the `#FEL` command once this firmware runs) and load the build into
 RAM with [xfel](https://github.com/xboot/xfel):
 
@@ -144,38 +161,46 @@ loader starts the program at sector 80, where this firmware does not fit in fron
 settings sectors. A card with an older firmware has to be converted first, either with the
 [upstream transition guide](https://github.com/Atlan4/Fnirsi1013D/tree/main/Guide%20to%20firmware)
 or with `sd_install.py convert` (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); it replaces
-the boot loader, so read that section first).
+the boot loader, so read that section first). This was tested with boot loader v0.7 on the
+card. A card set up with the current upstream boot loader (v1.2) and migration tool was not
+examined: check with `sd_install.py <COM> info` what it holds before writing to it.
 
-The release build takes the USB mode from the scope's menu (other settings): it has to be set
-to serial for the remote interface, otherwise the scope is a USB drive as before.
+The release build takes the USB mode from the scope's menu: it has to be set to serial for the
+remote interface, otherwise the scope is a USB drive as before. **Coming from the 0.2x line the
+saved settings are not readable for 1.01, so the first start is with defaults: USB drive mode,
+and a "Load default settings value" notice that waits for a touch.** Either switch the serial
+mode on in the menu afterwards, or, when installing over USB, send `#SAVE` to the development
+build before the restart: it writes 1.01 settings with serial mode on.
 
 With a card in the new layout there are two ways to put the release build on it:
 
 - the upstream UPDATER from the boot menu, with the file named like the upstream scope images
-  (`scope v0.27t SCPI1.bin`), or
+  (`scope v1.01m5 SCPI2.bin`; not tried with this build), or
 - over USB from a running copy of this firmware (for example one loaded over FEL):
 
   ```
   python usb_tests/sd_install.py COM6 info
-  python usb_tests/sd_install.py COM6 install "dist/scope v0.27t SCPI1.bin" old_program.bin
+  python usb_tests/sd_install.py COM6 install "dist/scope v1.01m5 SCPI2.bin" card_backup.img
   ```
 
-  It saves the program that is on the card, writes the new one with the header last, and reads
-  everything back. It refuses to write when the card does not have the new layout. `#RESET`
-  then restarts the scope from the card.
+  It saves the card up to the end of the program area, writes the new program with the header
+  last, and reads everything back (about four minutes). It refuses to write when the card does
+  not have the new layout. `#RESET` then restarts the scope from the card.
 
-**USB serial mode:** remote control needs the USB serial mode switch in the system settings
-(other settings) turned on; it takes effect at the next start. Leave "dev mode" off: it sends a
+**USB serial mode:** remote control needs the USB serial mode switch in the scope's settings
+turned on; it takes effect at the next start. Leave "dev mode" off: it sends a
 status line over the serial port on every pass of the main loop.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
-| `src_v027t/v0.27t clear  usb interface kode/fnirsi_1013d_scope/` | Scope firmware source (upstream v0.27t plus this fork's changes) |
+| `src_v101/fnirsi_1013d_scope/` | Scope firmware source (upstream v1.01m5 plus this fork's changes; the first commit of the folder is the unchanged upstream source) |
 | `.../scpi.c`, `scpi.h` | SCPI interpreter |
-| `.../usb_interface.c` | USB device code and the `#` commands |
-| `.../mksunxi`, `flashfilepacker` | Python replacements of the upstream Linux build tools |
+| `.../remote.c`, `remote.h` | The `#` commands |
+| `.../usb_interface.c`, `cdc_class.c` | Upstream USB device code, with the hook for the remote commands |
+| `.../mksunxi` | Python replacement of the upstream Linux build tool |
+| `src_v027t/` | The earlier SCPI1 firmware on upstream v0.27t (not built by `build.sh` any more) |
 | `bootloader_src/` | Upstream boot loader source, unchanged, for reference |
 | `usb_tests/` | PC-side test and helper scripts |
 | `docs/` | Command reference and development notes |

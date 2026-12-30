@@ -34,8 +34,10 @@ python usb_tests/scpi_test.py COM6
 Exit code 0: the new build runs. 2: it did not answer, but the scope is back in FEL mode by
 itself, ready for the next load. 1: anything else.
 
-One cycle takes about 14 seconds. The very first time the scope has to be put into FEL mode by
+One cycle takes about 20 seconds. The very first time the scope has to be put into FEL mode by
 hand (FEL button in the boot menu).
+
+When done, send `#RESET`: the scope then runs what its card holds again.
 
 ### The start guard
 
@@ -54,7 +56,7 @@ Consequences to know about:
   at every power-on until a good build has been loaded and has received one command. Do not end
   a session in that state.
 - A hang after the first command is not covered. Power-cycle and press FEL in the boot menu.
-- The boot loader on the test device (v0.05) does not clear boot choice 2 by itself; newer ones may.
+- Boot loader v0.05 does not clear boot choice 2 by itself; newer ones may.
 
 ### Driving the scope from tests
 
@@ -71,8 +73,9 @@ Everything the scope starts from lies in front of the first partition of its (in
 |---|---|---|
 | 16 | Boot loader (`eGON.BT0`); v0.7: 61 sectors | Boot loader (`eGON.BT0`, 61 sectors) |
 | 80 | Updater | Scope program v0.26v7 (608 sectors) |
-| 708..710 | Settings; 710 holds the display configuration and, at offset 0x1F, the boot choice | Same |
-| 750 | Scope program | Empty |
+| 708..710 | 708 input calibration, 709 settings, 710 display configuration and, at offset 0x1F, the boot choice | Same |
+| 711..713 | Firmware 1.01: decoder settings, a game score, logic analyser settings | Unused |
+| 750 | Scope program; v1.01m5: 2497 sectors | Empty |
 | 8192 | First partition (files) | Same |
 
 Boot choice (boot loader v0.7): 0 scope program, 1 another program (not examined), 2 FEL mode,
@@ -80,25 +83,44 @@ Boot choice (boot loader v0.7): 0 scope program, 1 another program (not examined
 seconds without a touch. (The boot loader source in `bootloader_src` is a later version, where
 1 is the updater.)
 
-A program of this firmware's size (707 sectors) cannot go to sector 80 of an old card: it would
-run over the settings sectors. That is why `sd_install.py install` only writes at sector 750 and
+A program of this firmware's size cannot go to sector 80 of an old card: it would run over the
+settings sectors. That is why `sd_install.py install` only writes at sector 750 and
 refuses a card that has no program there.
 
 `sd_install.py <COM> info` and `#SDREAD` are read only and safe on any card.
+
+### Settings of the two firmware lines
+
+The settings sector 709 carries a version word: 0x0014 in v0.27t, 0x0015 in v1.01. Each line
+rejects the other's sector, uses defaults instead **and writes them to the card at once**. So
+loading a 1.01 build into RAM on a scope whose card holds v0.27t used to destroy the saved
+settings, and the v0.27t on the card then started with USB serial mode off: unreachable until
+someone used the touch screen. Hence, in a development build (`DEV_KEEP_FOREIGN_SETTINGS`):
+
+- settings that cannot be read are left alone on the card,
+- the "Load default settings value, touch the screen" notice is skipped. During that notice the
+  firmware already answers USB commands, but its start is not finished (record length 0),
+- `#SDWRITE` may write sector 709, to put settings back from a backup.
+
+A development build still writes the settings when it is told to (`#SAVE`) or when the scope is
+switched off with its power button while it runs.
+
+The calibration sector 708 has the same format in both lines and is only written by a calibration.
 
 ### Converting an old card over USB
 
 ```
 sh build.sh release
 sh build.sh dev && sh usb_tests/fel_cycle.sh COM6
-python usb_tests/sd_install.py COM6 convert "bootloader v0.7.bin" "updater v0.02r.bin" "dist/scope v0.27t SCPI1.bin" card_backup.img
+python usb_tests/sd_install.py COM6 convert "bootloader v0.7.bin" "updater v0.02r.bin" "dist/scope v1.01m5 SCPI2.bin" card_backup.img
 ```
 
 The boot loader and updater are the upstream files from `Guide to firmware/firmware_Atlan_Peco`
-(the ones published next to scope v0.27u). The command checks all three images, saves sectors
-0..1499 of the card, then writes and verifies the scope program, the updater and last the boot
-loader (about three minutes). This was done once, on the test device, and it starts from the
-card since.
+(the ones published next to scope v0.27u). The command checks all three images, saves the card
+up to the end of the program area, then writes and verifies the scope program, the updater and
+last the boot loader. This was done once, on the test device, with the v0.27t program; the 1.01
+program was later put on that card with `sd_install.py install` and boot loader v0.7 starts it.
+The current upstream boot loader (v1.2) and updater (v0.06w) were not tried.
 
 Know the risk before doing it: the boot loader is what the processor's boot ROM starts. An image
 with a wrong checksum is skipped by the boot ROM, but one that is valid and hangs before it
@@ -133,13 +155,19 @@ Checksum: put 0x5F0A6C39 at offset 12, add up the file as little endian 32 bit w
 
 ### USB serial port
 
-- **Transmit:** data is queued in a 32 KB ring and only leaves in `usb_CDC_in_ep_callback()`.
-  Every reply has to be followed by that call; large data goes out in chunks, each flushed.
+- **Transmit:** data is queued in a 32 KB ring and only leaves in `usb_CDC_in_ep_callback()`,
+  which is called from the main loop only. Every reply has to be followed by that call.
+- **Packet size:** with full 512 byte packets whole packets got lost on Windows whenever the PC
+  program read slower than the scope sent (a screenshot through PyVISA never arrived complete),
+  although the scope had sent every one. Replies longer than two packets therefore go out in
+  511 byte packets. Short replies stay in full packets: sigrok takes a 600 point frame as
+  complete only when a single read returns all of it. Both halves are needed.
+- **Time limit:** upstream drops what is queued when the PC takes no packet for 100 ms. While a
+  remote command is answered the limit is 3 s (`usb_cdc_tx_timeout_ms`); `#TXSTAT` counts drops.
 - **Exact multiples of 512 bytes:** the Windows driver holds such a transfer back until a shorter
   packet arrives. Large replies end with a short line (`#END`, or the line feed of a SCPI block).
-- **Receive:** bytes go from the interrupt handler into a ring buffer. With the single packet
-  buffer of the upstream code, a line sent while the previous command was still being handled
-  overwrote it.
+- **Receive:** bytes go from the interrupt handler into a buffer; the commands are run by
+  `usb_CDC_service()` in the main loop, which hands lines to `remote_execute()`.
 - **Mode:** serial or mass storage is a saved menu setting that takes effect at the next start.
   `DEV_FORCE_SERIAL_MODE` overrides it so that a development build is always reachable.
 - **Dev mode** (menu setting) floods the port with a status line on every pass of the main loop.
@@ -148,10 +176,15 @@ Checksum: put 0x5F0A6C39 at offset 12, add up the file as little endian 32 bit w
 ### Firmware specifics
 
 - There is no C library: no `printf`, `strcat`, `toupper`. `scpi.c` has its own number formatting
-  and parsing. Floating point is software (`-mfloat-abi=soft`).
+  and parsing, `libc_compat.c` supplies `strcmp` and `strncmp`. Floating point is software
+  (`-mfloat-abi=soft`).
+- The upstream makefile's last steps copied files around the author's folders and ran
+  `sudo sunxi-fel`; they are replaced by `objcopy` and the Python `mksunxi`.
+- Measurements for SCPI come from the firmware's own tile functions (`scope_display_vmax()` and
+  the like); `scope_print_value()` keeps the number before it is cut to three digits.
 - The source files use CRLF line ends; `.gitattributes` keeps them as they are.
 - `VERSION_STRING` is also written into saved waveform files (7 bytes). The fork's mark is the
-  separate `VERSION_SUFFIX` (`SCPI1`); raise its number when the remote commands change.
+  separate `VERSION_SUFFIX` (`SCPI2`); raise its number when the remote commands change.
 - The time base has to be set with `scope_set_timebase()`; writing only the FPGA time base leaves
   the sample rate unchanged.
 - Probe factor and invert are software-only settings; nothing is sent to the FPGA for them.
@@ -180,7 +213,9 @@ Checksum: put 0x5F0A6C39 at offset 12, add up the file as little endian 32 bit w
 
 - Starting from the card was tested through watchdog restarts (`#RESET`, `#FEL`), not yet by
   switching the scope off and on by hand.
-- The upstream updater v0.02r was written to the card and verified, but never started.
+- The upstream updater v0.02r was written to the card and verified, but never started. The
+  current upstream boot loader, updater and migration tool were not tried.
+- The test scope has the original FNIRSI FPGA: nothing that needs the upstream FPGA image was run.
 - `sd_install.py convert` was run once, on one device.
 - The boot loader sub-project (`bootloader_src/`) is unchanged upstream code; its build tools are
   still the Linux binaries.

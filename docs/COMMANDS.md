@@ -1,4 +1,4 @@
-# Command reference (interface version SCPI1)
+# Command reference (interface version SCPI2)
 
 The scope is a USB serial port (CDC, USB ID `0483:5740`). Commands are text lines ending in
 line feed (a carriage return before it is ignored). Baud rate settings have no effect.
@@ -9,6 +9,17 @@ Two command families share the port:
 - every other line is [SCPI](#scpi-commands).
 
 Replies end with a line feed. Binary data (waveform, screenshot) is described with each command.
+
+Things a PC program has to allow for:
+
+- When the port is opened the upstream firmware may send a line `#READY DSO1013D-scope <version>`
+  that nobody asked for (not while the Rigol identity is on). Discard what is in the receive
+  buffer before the first command.
+- An empty line, the letter `p`, and a letter `a`..`k` followed by a number are test commands of
+  the upstream firmware (an empty line lists some internal values and ends with `#DONE`). Do not
+  send empty lines.
+- A long reply (waveform, screenshot) is dropped by the scope when the PC takes none of it for
+  3 seconds.
 
 ## SCPI commands
 
@@ -27,7 +38,7 @@ Subset of the Rigol DS1000Z command set. Rules:
 
 | Command | Description |
 |---|---|
-| `*IDN?` | `FNIRSI,1013D,0,v0.27t SCPI1` (or a Rigol identity, see [sigrok](#sigrok-and-the-rigol-identity)) |
+| `*IDN?` | `FNIRSI,1013D,0,v1.01m5 SCPI2` (or a Rigol identity, see [sigrok](#sigrok-and-the-rigol-identity)) |
 | `*OPC?` | Always `1`; every command is finished before the next one is read |
 | `*CLS` | Clear the stored error |
 | `*ESR?`, `*STB?` | Always `0` |
@@ -59,7 +70,7 @@ Error codes: `-109` missing parameter, `-113` undefined header (also a channel o
 | `:ACQuire:SRATe?` | query only | Sample rate in samples per second |
 | `:ACQuire:MDEPth?` | query only | Samples in the capture buffer (3000) |
 
-Added in interface version SCPI2 (firmware line 1.01):
+Added in interface version SCPI2:
 
 | Command | Values | Description |
 |---|---|---|
@@ -187,8 +198,17 @@ Replies start with `#OK` or `#ERR`. Unknown commands give `#ERR,UNKNOWN`.
 | `#RESET` | `#OK,RESET` | Restart the scope; the boot loader starts what the card holds |
 
 `usb_tests/sd_install.py` uses these to install firmware. The partition table, the calibration,
-settings and display configuration sectors (708..710) and the file partition cannot be written
+settings and display configuration sectors (708..713) and the file partition cannot be written
 with them; `#SAVE`, `#FEL` and the firmware itself write the settings sectors in their own way.
+One exception: a development build lets `#SDWRITE` write the settings sector 709, to put back
+settings from a backup.
+
+### Diagnostics
+
+| Command | Reply | Description |
+|---|---|---|
+| `#ACQSTAT` | `#OK,ACQSTAT,FPGA=1,MAX=3000,TOTAL=3000,COUNT=3000,NOF=1500,ROLL=0,VIEW=0,AVG=0` | FPGA kind (1 is the original FNIRSI one), longest record, record length values, roll mode, waveform view, averaging index |
+| `#TXSTAT` | `#OK,TXSTAT,DROPPED=0` | Bytes of replies dropped since the start because the PC did not take them in time |
 
 ### Settings
 
@@ -248,15 +268,12 @@ time  = (index - TRIGIDX) / FS
 Reply: the line `#OK,SCREEN,800,480,RGB565,768000`, then 768000 bytes (800 x 480 pixels, RGB565,
 little endian, row by row from the top), then the line `#END`. `usb_tests/screenshot.py` saves it as PNG.
 
-### Commands inherited from upstream
-
-Kept unchanged for the PC application the upstream protocol was written for:
+### Commands inherited from the v0.27t firmware
 
 | Command | Reply |
 |---|---|
 | `#VER` | `V1.3.0C MOD V9B4` |
 | `#INFO` | `#OK,1013D` |
 | `#ECHO,text` | `#OK,text` |
-| `#WAV2,3` | Both channels as hexadecimal text |
-| `#WAV2,2` | A test pattern, not real data |
-| `#READ` | A 320 byte settings block of the upstream protocol; it does not follow the real settings |
+
+`#WAV2` and `#READ` of SCPI1 were not carried over to SCPI2.

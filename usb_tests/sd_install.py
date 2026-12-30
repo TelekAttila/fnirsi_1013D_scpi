@@ -12,20 +12,24 @@ usually a development build loaded into RAM over FEL.
 Card layout, all in front of the first partition:
   sector 16   boot loader (loaded by the processor's boot ROM)
   sector 80   updater            (old layout, boot loader up to v0.05: the scope program)
-  sector 708..710  calibration, settings, display configuration (never written here)
+  sector 708..713  calibration, settings, display configuration and (firmware 1.01) further
+                   settings (never written here)
   sector 750  scope program      (old layout: empty)
 
 info     shows what the card holds. Reads only.
-backup   saves sectors 0..1499 (partition table, boot loader, programs, settings) to a file.
+backup   saves the card from sector 0 to the end of the scope program (partition table, boot
+         loader, programs, settings), at least sectors 0..1499, to a file.
 install  replaces the scope program at sector 750. The card must have the new layout already:
          it refuses when sector 750 holds no program, unless --empty-card-area is given.
 convert  turns a card with the old layout into the new one: writes the scope program, then
          the updater, then the boot loader. Use a boot loader that pairs with the scope
-         program (upstream "bootloader v0.7.bin" and "updater v0.02r.bin" for v0.27).
+         program (upstream "bootloader v0.7.bin" and "updater v0.02r.bin" for v0.27; that
+         boot loader starts v1.01 too).
 
 Both writing actions first check every image (header mark, length, checksum), check that
-nothing reaches the settings sectors or the partition, and save the card's sectors 0..1499 to
-<backup file>. Each program is written with its first sector last, each sector is read back
+nothing reaches the settings sectors or the partition, and save the card to <backup file>:
+everything from sector 0 to the end of the longer of the scope program on the card and the new
+one. Each program is written with its first sector last, each sector is read back
 by the scope before it answers, and at the end everything is read back and compared.
 
 If writing a scope program or updater is interrupted, the boot loader finds no valid program
@@ -47,7 +51,7 @@ UPDATER_SECTOR = 80
 SETTINGS_FIRST_SECTOR = 708
 SETTINGS_LAST_SECTOR = 710
 PROGRAM_SECTOR = 750
-BACKUP_SECTORS = 1500
+BACKUP_SECTORS = 1500          # the least a backup holds
 SECTOR = 512
 CHUNK = 128
 EGON_STAMP = 0x5F0A6C39
@@ -178,13 +182,29 @@ def verify_program(scope, sector, image, what):
     print("%s verified" % what)
 
 
-def save_backup(scope, path):
+def backup_sector_count(scope, new_image=None):
+    """Sectors a backup has to hold: up to the end of the scope program on the card and of the new one."""
+    count = BACKUP_SECTORS
+    header = scope.read_sector(PROGRAM_SECTOR)
+    if header[4:12] == b"eGON.EXE":
+        length = struct.unpack_from("<I", header, 16)[0]
+        sectors = (length + SECTOR - 1) // SECTOR
+        if sectors > 4096:
+            raise ScopeError("the program header at sector %d gives an implausible length (%d bytes)" % (PROGRAM_SECTOR, length))
+        count = max(count, PROGRAM_SECTOR + sectors)
+    if new_image is not None:
+        count = max(count, PROGRAM_SECTOR + len(new_image) // SECTOR)
+    return count
+
+
+def save_backup(scope, path, new_image=None):
     if os.path.exists(path):
         raise ScopeError("the backup file %s exists already; choose another name" % path)
-    data = read_sectors(scope, 0, BACKUP_SECTORS, "backup")
+    count = backup_sector_count(scope, new_image)
+    data = read_sectors(scope, 0, count, "backup")
     with open(path, "wb") as out:
         out.write(data)
-    print("card sectors 0..%d saved to %s" % (BACKUP_SECTORS - 1, path))
+    print("card sectors 0..%d saved to %s" % (count - 1, path))
 
 
 def load_image(path, mark, what):
@@ -245,7 +265,7 @@ def main():
             if scope.read_sector(PROGRAM_SECTOR)[4:12] != b"eGON.EXE" and not allow_empty:
                 raise ScopeError("sector %d holds no scope program: this card does not have the new layout "
                                  "(see convert); not writing" % PROGRAM_SECTOR)
-            save_backup(scope, arguments[3])
+            save_backup(scope, arguments[3], image)
             write_program(scope, PROGRAM_SECTOR, image, "scope program")
             verify_program(scope, PROGRAM_SECTOR, image, "scope program")
             return 0
@@ -260,7 +280,7 @@ def main():
             raise ScopeError("the updater would reach into the settings sectors; not writing")
         if PROGRAM_SECTOR + len(image) // SECTOR > partition:
             raise ScopeError("the scope program would reach into the partition (sector %d); not writing" % partition)
-        save_backup(scope, arguments[5])
+        save_backup(scope, arguments[5], image)
 
         write_program(scope, PROGRAM_SECTOR, image, "scope program")
         verify_program(scope, PROGRAM_SECTOR, image, "scope program")
